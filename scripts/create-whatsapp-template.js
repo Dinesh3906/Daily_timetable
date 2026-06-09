@@ -26,7 +26,7 @@ const template = {
     },
     {
       type: "BODY",
-      text: "Reminder: {{1}} is scheduled at {{2}} on {{3}}. Duration: {{4}}.",
+      text: "Hello! This is a friendly reminder from your Daily Routine timetable. Your scheduled task \"{{1}}\" is set to start at {{2}} on {{3}}. The duration for this task is {{4}}. Please be prepared. Have a great and productive day!",
       example: {
         body_text: [["Study maths", "6:30 PM", "Jun 9, 2026", "30 min"]],
       },
