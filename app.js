@@ -942,12 +942,22 @@ function renderCalendar() {
     const dotSpan = document.createElement("span");
     dotSpan.className = "dot";
     
+    const isFuture = stripTime(dateObj) > stripTime(new Date());
+
     if (totalTasks === 0) {
-      dotSpan.classList.add("dot-empty");
+      dotSpan.className = "dot dot-empty";
       dayCell.setAttribute("data-tooltip", "No tasks scheduled");
+    } else if (isFuture) {
+      dotSpan.className = "dot dot-empty";
+      dayCell.setAttribute(
+        "data-tooltip",
+        `${totalTasks} task${totalTasks > 1 ? "s" : ""} scheduled (future)`
+      );
     } else {
       const ratio = completedTasks / totalTasks;
-      if (ratio === 1) {
+      dotSpan.className = "dot";
+      
+      if (ratio >= 0.9) {
         dotSpan.classList.add("dot-green");
       } else if (ratio >= 0.5) {
         dotSpan.classList.add("dot-orange");
