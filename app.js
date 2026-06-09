@@ -181,22 +181,29 @@ function setupAuthListeners() {
     e.preventDefault();
     loginError.hidden = true;
     loginSubmitBtn.disabled = true;
+    loginSubmitBtn.textContent = "Please wait...";
     
     const email = loginEmail.value.trim();
     const password = loginPassword.value;
     
     try {
+      let result;
       if (isSignUpMode) {
-        await firebase.auth().createUserWithEmailAndPassword(email, password);
+        result = await firebase.auth().createUserWithEmailAndPassword(email, password);
       } else {
-        await firebase.auth().signInWithEmailAndPassword(email, password);
+        result = await firebase.auth().signInWithEmailAndPassword(email, password);
       }
+      console.log("[Auth] Sign-in successful, user:", result.user?.uid);
+      // Directly hide overlay on success
+      loginOverlay.hidden = true;
       loginForm.reset();
     } catch (err) {
+      console.error("[Auth] Sign-in error:", err.code, err.message);
       loginError.textContent = err.message;
       loginError.hidden = false;
     } finally {
       loginSubmitBtn.disabled = false;
+      loginSubmitBtn.textContent = isSignUpMode ? "Sign Up" : "Sign In";
     }
   });
   
@@ -240,11 +247,13 @@ function setupAuthListeners() {
   }
   
   firebase.auth().onAuthStateChanged((user) => {
+    console.log("[Auth] State changed, user:", user ? user.uid : "null (not logged in)");
     if (user) {
       loginOverlay.hidden = true;
-      document.querySelector("#userDisplayName").textContent = user.displayName || user.email.split("@")[0];
-      document.querySelector("#userEmail").textContent = user.email;
-      document.querySelector("#userPhoto").src = user.photoURL || "https://lh3.googleusercontent.com/-XdUIqd6CVZY/AAAAAAAAAAI/AAAAAAAAAAA/4252rMcwOIw/photo.jpg";
+      const displayName = user.displayName || (user.email ? user.email.split("@")[0] : "User");
+      document.querySelector("#userDisplayName").textContent = displayName;
+      document.querySelector("#userEmail").textContent = user.email || "";
+      document.querySelector("#userPhoto").src = user.photoURL || "https://ui-avatars.com/api/?name=" + encodeURIComponent(displayName) + "&background=256f8f&color=fff";
       
       subscribeToUserDoc(user.uid);
     } else {
