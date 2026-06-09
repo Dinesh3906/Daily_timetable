@@ -1,0 +1,533 @@
+const fs = require("fs");
+const https = require("https");
+const http = require("http");
+const path = require("path");
+
+const host = "127.0.0.1";
+const port = Number(process.env.PORT || 4173);
+const root = __dirname;
+const dataFile = path.join(root, "routine-data.json");
+
+loadEnvFile(path.join(root, ".env"));
+
+const whatsappConfig = {
+  accessToken: process.env.WHATSAPP_ACCESS_TOKEN,
+  phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID,
+  apiVersion: process.env.WHATSAPP_API_VERSION || "v23.0",
+  templateName: process.env.WHATSAPP_TEMPLATE_NAME || "daily_task_reminder",
+  templateLanguage: process.env.WHATSAPP_TEMPLATE_LANGUAGE || "en_US",
+};
+const appState = loadAppState();
+let reminderCheckInProgress = false;
+
+const contentTypes = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+};
+
+const server = http.createServer((request, response) => {
+  const url = new URL(request.url, `http://${host}:${port}`);
+
+  if (url.pathname.startsWith("/api/")) {
+    handleApi(request, response, url);
+    return;
+  }
+
+  const pathname = url.pathname === "/" ? "/index.html" : decodeURIComponent(url.pathname);
+  const requestedPath = path.normalize(path.join(root, pathname));
+  const relativePath = path.relative(root, requestedPath);
+
+  if (relativePath.startsWith("..") || path.isAbsolute(relativePath)) {
+    response.writeHead(403);
+    response.end("Forbidden");
+    return;
+  }
+
+  fs.readFile(requestedPath, (error, data) => {
+    if (error) {
+      response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      response.end("Not found");
+      return;
+    }
+
+    response.writeHead(200, {
+      "Content-Type": contentTypes[path.extname(requestedPath)] || "application/octet-stream",
+    });
+    response.end(data);
+  });
+});
+
+async function handleApi(request, response, url) {
+  if (request.method === "GET" && url.pathname === "/api/whatsapp/status") {
+    sendJson(response, 200, {
+      configured: Boolean(whatsappConfig.accessToken && whatsappConfig.phoneNumberId),
+      apiVersion: whatsappConfig.apiVersion,
+      phoneNumberId: whatsappConfig.phoneNumberId ? maskValue(whatsappConfig.phoneNumberId) : "",
+      mode: whatsappConfig.templateName ? "template" : "text",
+      phoneNumberSaved: Boolean(appState.phoneNumber),
+    });
+    return;
+  }
+
+  if (request.method === "GET" && url.pathname === "/api/state") {
+    sendJson(response, 200, getPublicState());
+    return;
+  }
+
+  if (request.method === "POST" && url.pathname === "/api/state") {
+    try {
+      const body = await readJsonBody(request);
+      updateAppState(body);
+      sendJson(response, 200, { ok: true, state: getPublicState() });
+    } catch (error) {
+      sendJson(response, 500, { ok: false, error: error.message || "Could not save app state." });
+    }
+    return;
+  }
+
+  if (request.method === "POST" && url.pathname === "/api/whatsapp/reminder") {
+    if (!whatsappConfig.accessToken || !whatsappConfig.phoneNumberId) {
+      sendJson(response, 503, {
+        ok: false,
+        error: "WhatsApp Cloud API is not configured on the server.",
+      });
+      return;
+    }
+
+    try {
+      const body = await readJsonBody(request);
+      const message = String(body.message || "").trim();
+      const reminder = normalizeReminder(body.reminder || {});
+
+      if (!appState.phoneNumber) {
+        sendJson(response, 400, { ok: false, error: "Save a WhatsApp number first." });
+        return;
+      }
+
+      if (!message && !reminder.taskTitle) {
+        sendJson(response, 400, { ok: false, error: "Message is required." });
+        return;
+      }
+
+      const result = await sendWhatsAppMessage(appState.phoneNumber, {
+        message: message.slice(0, 1000),
+        reminder,
+      });
+      sendJson(response, result.ok ? 200 : result.status || 502, result);
+    } catch (error) {
+      sendJson(response, 500, { ok: false, error: error.message || "WhatsApp send failed." });
+    }
+    return;
+  }
+
+  sendJson(response, 404, { ok: false, error: "API route not found." });
+}
+
+async function checkScheduledReminders() {
+  if (reminderCheckInProgress || !canSendWhatsApp() || !appState.phoneNumber) {
+    return;
+  }
+
+  reminderCheckInProgress = true;
+  try {
+    const now = new Date();
+    const todaysTasks = getTasksForDate(appState.tasks, now);
+
+    for (const task of todaysTasks) {
+      const taskTime = getTaskDateTime(task, now);
+      const diffMs = now.getTime() - taskTime.getTime();
+      const instanceKey = getInstanceKey(task, now);
+
+      if (
+        diffMs >= 0 &&
+        diffMs < 60000 &&
+        !appState.whatsappReminded[instanceKey] &&
+        !appState.done[instanceKey]
+      ) {
+        const result = await sendWhatsAppMessage(appState.phoneNumber, {
+          message: `Task reminder\n${formatTime(task.time)} - ${task.title}\nDuration: ${task.duration} min`,
+          reminder: createReminderDetails(task, now),
+        });
+        appState.whatsappReminded[instanceKey] = {
+          at: new Date().toISOString(),
+          ok: Boolean(result.ok),
+          error: result.error || "",
+        };
+        saveAppState();
+      }
+    }
+  } finally {
+    reminderCheckInProgress = false;
+  }
+}
+
+function canSendWhatsApp() {
+  return Boolean(whatsappConfig.accessToken && whatsappConfig.phoneNumberId);
+}
+
+function sendWhatsAppMessage(to, details) {
+  const reminder = normalizeReminder(details.reminder || {});
+  const message = String(details.message || "").trim();
+  const payload = JSON.stringify(
+    whatsappConfig.templateName
+      ? createTemplatePayload(to, reminder.taskTitle ? reminder : createFallbackReminder(message))
+      : createTextPayload(to, message),
+  );
+
+  const requestOptions = {
+    hostname: "graph.facebook.com",
+    path: `/${whatsappConfig.apiVersion}/${whatsappConfig.phoneNumberId}/messages`,
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${whatsappConfig.accessToken}`,
+      "Content-Type": "application/json",
+      "Content-Length": Buffer.byteLength(payload),
+    },
+  };
+
+  return new Promise((resolve, reject) => {
+    const apiRequest = https.request(requestOptions, (apiResponse) => {
+      let data = "";
+
+      apiResponse.on("data", (chunk) => {
+        data += chunk;
+      });
+
+      apiResponse.on("end", () => {
+        const parsed = parseJson(data);
+        const ok = apiResponse.statusCode >= 200 && apiResponse.statusCode < 300;
+        resolve({
+          ok,
+          status: apiResponse.statusCode,
+          error: ok ? "" : parsed?.error?.message || "Meta WhatsApp API returned an error.",
+          meta: parsed,
+        });
+      });
+    });
+
+    apiRequest.on("error", reject);
+    apiRequest.write(payload);
+    apiRequest.end();
+  });
+}
+
+function createTextPayload(to, message) {
+  return {
+    messaging_product: "whatsapp",
+    recipient_type: "individual",
+    to,
+    type: "text",
+    text: {
+      preview_url: false,
+      body: message,
+    },
+  };
+}
+
+function createTemplatePayload(to, message) {
+  return {
+    messaging_product: "whatsapp",
+    recipient_type: "individual",
+    to,
+    type: "template",
+    template: {
+      name: whatsappConfig.templateName,
+      language: {
+        code: whatsappConfig.templateLanguage,
+      },
+      components: [
+        {
+          type: "body",
+          parameters: [
+            {
+              type: "text",
+              text: message.taskTitle,
+            },
+            {
+              type: "text",
+              text: message.taskTime,
+            },
+            {
+              type: "text",
+              text: message.taskDate,
+            },
+            {
+              type: "text",
+              text: message.duration,
+            },
+          ],
+        },
+      ],
+    },
+  };
+}
+
+function createReminderDetails(task, date) {
+  return normalizeReminder({
+    taskTitle: task.title,
+    taskTime: formatTime(task.time),
+    taskDate: new Intl.DateTimeFormat(undefined, {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    }).format(date),
+    duration: `${task.duration} min`,
+  });
+}
+
+function createFallbackReminder(message) {
+  return normalizeReminder({
+    taskTitle: message || "Test reminder",
+    taskTime: "now",
+    taskDate: new Intl.DateTimeFormat(undefined, {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    }).format(new Date()),
+    duration: "not set",
+  });
+}
+
+function normalizeReminder(reminder) {
+  return {
+    taskTitle: cleanTemplateValue(reminder.taskTitle || reminder.title || ""),
+    taskTime: cleanTemplateValue(reminder.taskTime || reminder.time || ""),
+    taskDate: cleanTemplateValue(reminder.taskDate || reminder.date || ""),
+    duration: cleanTemplateValue(reminder.duration || ""),
+  };
+}
+
+function cleanTemplateValue(value) {
+  return String(value || "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 120);
+}
+
+function readJsonBody(request) {
+  return new Promise((resolve, reject) => {
+    let data = "";
+
+    request.on("data", (chunk) => {
+      data += chunk;
+      if (data.length > 20_000) {
+        reject(new Error("Request body is too large."));
+        request.destroy();
+      }
+    });
+
+    request.on("end", () => {
+      resolve(parseJson(data) || {});
+    });
+
+    request.on("error", reject);
+  });
+}
+
+function normalizePhoneNumber(value) {
+  const digits = String(value).replace(/\D/g, "");
+  return digits.length >= 8 && digits.length <= 15 ? digits : "";
+}
+
+function parseJson(value) {
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
+}
+
+function sendJson(response, status, body) {
+  response.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
+  response.end(JSON.stringify(body));
+}
+
+function getPublicState() {
+  return {
+    tasks: appState.tasks,
+    done: appState.done,
+    phoneNumberSaved: Boolean(appState.phoneNumber),
+    maskedPhoneNumber: appState.phoneNumber ? maskPhoneNumber(appState.phoneNumber) : "",
+  };
+}
+
+function updateAppState(body) {
+  if (Array.isArray(body.tasks)) {
+    appState.tasks = body.tasks.filter(isValidTask);
+  }
+
+  if (body.done && typeof body.done === "object" && !Array.isArray(body.done)) {
+    appState.done = body.done;
+  }
+
+  if (typeof body.phoneNumber === "string") {
+    appState.phoneNumber = normalizePhoneNumber(body.phoneNumber);
+  }
+
+  cleanupReminderState();
+  saveAppState();
+}
+
+function isValidTask(task) {
+  return (
+    task &&
+    typeof task.id === "string" &&
+    typeof task.title === "string" &&
+    /^\d{2}:\d{2}$/.test(task.time || "") &&
+    Number.isFinite(Number(task.duration)) &&
+    typeof task.startDate === "string"
+  );
+}
+
+function cleanupReminderState() {
+  const taskIds = new Set(appState.tasks.map((task) => task.id));
+
+  Object.keys(appState.done).forEach((key) => {
+    const taskId = key.split(":")[0];
+    if (!taskIds.has(taskId)) {
+      delete appState.done[key];
+    }
+  });
+
+  Object.keys(appState.whatsappReminded).forEach((key) => {
+    const taskId = key.split(":")[0];
+    if (!taskIds.has(taskId)) {
+      delete appState.whatsappReminded[key];
+    }
+  });
+}
+
+function loadAppState() {
+  const fallback = {
+    tasks: [],
+    done: {},
+    phoneNumber: "",
+    whatsappReminded: {},
+  };
+
+  if (!fs.existsSync(dataFile)) {
+    return fallback;
+  }
+
+  const parsed = parseJson(fs.readFileSync(dataFile, "utf8")) || {};
+  return {
+    tasks: Array.isArray(parsed.tasks) ? parsed.tasks.filter(isValidTask) : [],
+    done: parsed.done && typeof parsed.done === "object" ? parsed.done : {},
+    phoneNumber: normalizePhoneNumber(parsed.phoneNumber || ""),
+    whatsappReminded:
+      parsed.whatsappReminded && typeof parsed.whatsappReminded === "object"
+        ? parsed.whatsappReminded
+        : {},
+  };
+}
+
+function saveAppState() {
+  fs.writeFileSync(dataFile, JSON.stringify(appState, null, 2));
+}
+
+function getTasksForDate(tasks, date) {
+  const dateInput = toDateInputValue(date);
+
+  return tasks.filter((task) => {
+    if (task.repeat === "one") {
+      return task.startDate === dateInput;
+    }
+
+    if (task.repeat === "week") {
+      return isWithinTaskDateRange(task, date, 7);
+    }
+
+    return isWithinTaskDateRange(task, date, task.daysCount || 1);
+  });
+}
+
+function isWithinTaskDateRange(task, date, daysCount) {
+  const start = parseDateInput(task.startDate);
+  const end = new Date(start);
+  end.setDate(end.getDate() + daysCount - 1);
+  return stripTime(date) >= stripTime(start) && stripTime(date) <= stripTime(end);
+}
+
+function getTaskDateTime(task, date) {
+  const result = new Date(date);
+  const [hours, minutes] = task.time.split(":").map(Number);
+  result.setHours(hours, minutes, 0, 0);
+  return result;
+}
+
+function getInstanceKey(task, date) {
+  return `${task.id}:${toDateInputValue(date)}`;
+}
+
+function formatTime(time) {
+  const [hours, minutes] = time.split(":").map(Number);
+  const date = new Date();
+  date.setHours(hours, minutes, 0, 0);
+  return new Intl.DateTimeFormat(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(date);
+}
+
+function toDateInputValue(date) {
+  const local = new Date(date);
+  local.setMinutes(local.getMinutes() - local.getTimezoneOffset());
+  return local.toISOString().slice(0, 10);
+}
+
+function parseDateInput(value) {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
+
+function stripTime(date) {
+  const clean = new Date(date);
+  clean.setHours(0, 0, 0, 0);
+  return clean;
+}
+
+function maskValue(value) {
+  const text = String(value);
+  return text.length <= 4 ? "****" : `${"*".repeat(text.length - 4)}${text.slice(-4)}`;
+}
+
+function maskPhoneNumber(value) {
+  const text = String(value);
+  return text.length <= 4 ? "****" : `${"*".repeat(Math.max(0, text.length - 4))}${text.slice(-4)}`;
+}
+
+function loadEnvFile(filePath) {
+  if (!fs.existsSync(filePath)) {
+    return;
+  }
+
+  const lines = fs.readFileSync(filePath, "utf8").split(/\r?\n/);
+  lines.forEach((line) => {
+    const trimmed = line.trim();
+
+    if (!trimmed || trimmed.startsWith("#")) {
+      return;
+    }
+
+    const separatorIndex = trimmed.indexOf("=");
+    if (separatorIndex === -1) {
+      return;
+    }
+
+    const key = trimmed.slice(0, separatorIndex).trim();
+    const value = trimmed.slice(separatorIndex + 1).trim().replace(/^["']|["']$/g, "");
+
+    if (key && process.env[key] === undefined) {
+      process.env[key] = value;
+    }
+  });
+}
+
+server.listen(port, host, () => {
+  console.log(`Task timetable running at http://${host}:${port}`);
+});
+
+setInterval(checkScheduledReminders, 15000);
+checkScheduledReminders();

@@ -1,0 +1,23 @@
+{
+  "name": "daily_task_reminder",
+  "language": "en_US",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "HEADER",
+      "format": "TEXT",
+      "text": "Task reminder"
+    },
+    {
+      "type": "BODY",
+      "text": "Reminder: {{1}} is scheduled at {{2}} on {{3}}. Duration: {{4}}.",
+      "example": {
+        "body_text": [["Study maths", "6:30 PM", "Jun 9, 2026", "30 min"]]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "Daily Routine"
+    }
+  ]
+}

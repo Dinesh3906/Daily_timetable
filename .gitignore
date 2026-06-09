@@ -1,0 +1,5 @@
+.env
+routine-data.json
+*.log
+server.out.log
+server.err.log

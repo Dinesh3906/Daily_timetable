@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Task Timetable Reminders</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="Timetable controls">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" role="img">
+              <path d="M7 3v3M17 3v3M4.5 9.5h15M7.5 14h.01M12 14h.01M16.5 14h.01M7.5 18h.01M12 18h.01M5 6.5h14a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 19 20.5H5A1.5 1.5 0 0 1 3.5 19V8A1.5 1.5 0 0 1 5 6.5Z" />
+            </svg>
+          </div>
+          <div>
+            <h1>Daily Routine</h1>
+            <p>Tasks, timetable, reminders</p>
+          </div>
+        </div>
+
+        <section class="panel">
+          <div class="panel-heading">
+            <h2>Add Task</h2>
+          </div>
+          <form id="taskForm" class="task-form">
+            <label>
+              <span>Task name</span>
+              <input id="taskTitle" type="text" maxlength="80" placeholder="Study, workout, meeting" required />
+            </label>
+
+            <div class="form-row">
+              <label>
+                <span>Start</span>
+                <input id="taskTime" type="time" required />
+              </label>
+              <label>
+                <span>Minutes</span>
+                <input id="taskDuration" type="number" min="5" max="480" step="5" value="30" required />
+              </label>
+            </div>
+
+            <label>
+              <span>Repeat</span>
+              <select id="taskRepeat">
+                <option value="one">One day</option>
+                <option value="week">Same timetable for 1 week</option>
+                <option value="custom">Custom number of days</option>
+              </select>
+            </label>
+
+            <label id="startDateWrap">
+              <span>Start date</span>
+              <input id="taskStartDate" type="date" required />
+            </label>
+
+            <label id="customDaysWrap" hidden>
+              <span>Number of days</span>
+              <input id="taskDaysCount" type="number" min="2" max="365" step="1" value="14" />
+            </label>
+
+            <button class="primary-button" type="submit">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              Add task
+            </button>
+          </form>
+        </section>
+
+        <section class="panel compact-panel">
+          <div class="panel-heading">
+            <h2>Reminder Access</h2>
+          </div>
+          <button id="notificationButton" class="secondary-button" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M10 20a2 2 0 0 0 4 0M18 8a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+            </svg>
+            <span id="notificationButtonText">Enable notifications</span>
+          </button>
+          <p id="permissionStatus" class="hint">Browser reminders need permission.</p>
+        </section>
+
+        <section class="panel">
+          <div class="panel-heading">
+            <h2>WhatsApp</h2>
+          </div>
+          <form id="whatsappForm" class="task-form">
+            <label>
+              <span>Your WhatsApp number</span>
+              <input id="whatsappNumber" type="tel" inputmode="tel" placeholder="+91 XXXXXXXXXX" />
+            </label>
+            <button class="secondary-button" type="submit">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M7.5 19.5 4 21l1-3.8a8 8 0 1 1 3 2.7" />
+                <path d="M9 9.5c.5 2 2.5 4 4.5 4.5l1.5-1.2c.4-.3.9-.2 1.2.1l1.1.9c.3.3.4.8.1 1.2-.7 1.1-1.8 1.7-3.1 1.3-3.4-.9-6.3-3.8-7.2-7.2-.4-1.3.2-2.4 1.3-3.1.4-.3.9-.2 1.2.1l.9 1.1c.3.3.4.8.1 1.2L9 9.5Z" />
+              </svg>
+              Save and send test
+            </button>
+            <p id="whatsappStatus" class="hint">Checking WhatsApp setup...</p>
+          </form>
+        </section>
+      </aside>
+
+      <main class="main-content">
+        <header class="topbar">
+          <div>
+            <p class="eyebrow" id="todayLabel">Today</p>
+            <h2>Your timetable</h2>
+          </div>
+          <div class="toolbar" aria-label="View controls">
+            <button class="icon-button" id="prevDay" type="button" title="Previous day" aria-label="Previous day">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+            </button>
+            <input id="viewDate" type="date" aria-label="View date" />
+            <button class="icon-button" id="nextDay" type="button" title="Next day" aria-label="Next day">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+            </button>
+          </div>
+        </header>
+
+        <section class="status-strip" aria-live="polite">
+          <div>
+            <span class="metric" id="taskCount">0</span>
+            <span>tasks</span>
+          </div>
+          <div>
+            <span class="metric" id="nextTask">None</span>
+            <span>next</span>
+          </div>
+          <div>
+            <span class="metric" id="clock">--:--</span>
+            <span>current time</span>
+          </div>
+        </section>
+
+        <section class="timeline-wrap" aria-label="Daily schedule">
+          <div class="timeline-header">
+            <h3 id="scheduleTitle">Schedule</h3>
+            <button id="clearDone" class="text-button" type="button">Reset completed</button>
+          </div>
+          <div id="timeline" class="timeline"></div>
+          <div id="emptyState" class="empty-state" hidden>
+            <div aria-hidden="true">
+              <svg viewBox="0 0 64 64">
+                <path d="M18 12h28a6 6 0 0 1 6 6v28a6 6 0 0 1-6 6H18a6 6 0 0 1-6-6V18a6 6 0 0 1 6-6Z" />
+                <path d="M22 26h20M22 36h12M22 46h16M42 10v8M22 10v8" />
+              </svg>
+            </div>
+            <h3>No tasks for this day</h3>
+            <p>Add a task, then choose one day, one week, or any number of days.</p>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden>
+      <strong id="toastTitle">Reminder</strong>
+      <span id="toastText"></span>
+      <button id="toastClose" type="button" aria-label="Close reminder">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+      </button>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>
