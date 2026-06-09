@@ -11,6 +11,7 @@ loadEnvFile(path.join(root, ".env"));
 
 const admin = require("firebase-admin");
 const { getFirestore } = require("firebase-admin/firestore");
+const { getAuth } = require("firebase-admin/auth");
 let firebaseAdminEnabled = false;
 let db = null;
 
@@ -99,7 +100,7 @@ async function verifyAuth(request) {
   }
 
   const idToken = authHeader.split(" ")[1];
-  const decodedToken = await admin.auth().verifyIdToken(idToken);
+  const decodedToken = await getAuth().verifyIdToken(idToken);
   return decodedToken;
 }
 
