@@ -718,6 +718,48 @@ svg {
   box-shadow: 0 0 0 3px rgba(37, 111, 143, 0.14);
 }
 
+.password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-wrap input {
+  padding-right: 44px !important;
+}
+
+.eye-btn {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  border-radius: 0 7px 7px 0;
+  transition: color 0.12s ease;
+  padding: 0;
+}
+
+.eye-btn:hover {
+  color: var(--accent);
+}
+
+.eye-btn svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  display: block;
+}
+
 .login-error {
   color: var(--danger);
   font-size: 0.85rem;
