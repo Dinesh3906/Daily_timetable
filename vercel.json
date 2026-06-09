@@ -1,5 +1,8 @@
 {
   "version": 2,
+  "env": {
+    "TZ": "Asia/Kolkata"
+  },
   "headers": [
     {
       "source": "/(.*)",
