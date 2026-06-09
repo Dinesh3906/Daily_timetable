@@ -5,7 +5,7 @@ const path = require("path");
 
 const host = "127.0.0.1";
 const port = Number(process.env.PORT || 4173);
-const root = __dirname;
+const root = path.join(__dirname, "..");
 
 loadEnvFile(path.join(root, ".env"));
 
@@ -380,6 +380,9 @@ function createTemplatePayload(to, message) {
   return templatePayload;
 }
 
+// Export the server for Vercel Serverless environment if required, but also keep standard startup
+module.exports = server;
+
 function createReminderDetails(task, date) {
   return normalizeReminder({
     taskTitle: task.title,
@@ -548,9 +551,14 @@ function loadEnvFile(filePath) {
   });
 }
 
-server.listen(port, host, () => {
-  console.log(`Task timetable running at http://${host}:${port}`);
-});
-
-setInterval(checkScheduledReminders, 15000);
-checkScheduledReminders();
+// Avoid listening when run as a serverless function inside Vercel
+if (process.env.NOW_REGION || process.env.VERCEL) {
+  // Executed on Vercel
+} else {
+  server.listen(port, host, () => {
+    console.log(`Task timetable running at http://${host}:${port}`);
+  });
+  
+  setInterval(checkScheduledReminders, 15000);
+  checkScheduledReminders();
+}

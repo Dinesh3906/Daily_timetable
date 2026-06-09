@@ -2,9 +2,9 @@
   "name": "daily-timetable",
   "version": "1.0.0",
   "description": "Daily Routine Timetable with WhatsApp Reminders",
-  "main": "server.js",
+  "main": "api/server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node api/server.js"
   },
   "dependencies": {
     "firebase-admin": "^14.0.0"
