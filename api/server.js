@@ -2,6 +2,7 @@ const fs = require("fs");
 const https = require("https");
 const http = require("http");
 const path = require("path");
+const crypto = require("crypto");
 
 const host = "127.0.0.1";
 const port = Number(process.env.PORT || 4173);
@@ -55,6 +56,14 @@ const whatsappConfig = {
 };
 
 let reminderCheckInProgress = false;
+let firebaseCertsCache = {
+  certs: null,
+  expiresAt: 0,
+};
+
+const firebaseCertsUrl = new URL(
+  "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com",
+);
 
 const contentTypes = {
   ".html": "text/html; charset=utf-8",
@@ -107,8 +116,12 @@ async function verifyAuth(request) {
 
   const idToken = authHeader.split(" ")[1];
   const auth = getFirebaseAuth();
-  const decodedToken = await auth.verifyIdToken(idToken);
-  return decodedToken;
+
+  if (auth) {
+    return auth.verifyIdToken(idToken);
+  }
+
+  return verifyFirebaseIdToken(idToken);
 }
 
 function getFirebaseAuth() {
@@ -128,7 +141,145 @@ function getFirebaseAuth() {
     return admin.default.auth();
   }
 
-  throw new Error("Firebase Admin Auth is not available in this server runtime.");
+  return null;
+}
+
+async function verifyFirebaseIdToken(idToken) {
+  const parts = String(idToken || "").split(".");
+
+  if (parts.length !== 3) {
+    throw new Error("Invalid Firebase ID token.");
+  }
+
+  const header = decodeJwtPart(parts[0], "header");
+  const payload = decodeJwtPart(parts[1], "payload");
+  const projectId = process.env.FIREBASE_PROJECT_ID || "";
+  const now = Math.floor(Date.now() / 1000);
+
+  if (!projectId) {
+    throw new Error("Firebase project ID is not configured on the server.");
+  }
+
+  if (header.alg !== "RS256") {
+    throw new Error("Invalid Firebase ID token algorithm.");
+  }
+
+  if (!header.kid) {
+    throw new Error("Invalid Firebase ID token key ID.");
+  }
+
+  if (payload.aud !== projectId) {
+    throw new Error("Invalid Firebase ID token audience.");
+  }
+
+  if (payload.iss !== `https://securetoken.google.com/${projectId}`) {
+    throw new Error("Invalid Firebase ID token issuer.");
+  }
+
+  if (typeof payload.sub !== "string" || !payload.sub || payload.sub.length > 128) {
+    throw new Error("Invalid Firebase ID token subject.");
+  }
+
+  if (typeof payload.exp !== "number" || payload.exp <= now) {
+    throw new Error("Firebase ID token has expired.");
+  }
+
+  if (typeof payload.iat !== "number" || payload.iat > now + 300) {
+    throw new Error("Invalid Firebase ID token issue time.");
+  }
+
+  if (payload.auth_time !== undefined && (typeof payload.auth_time !== "number" || payload.auth_time > now + 300)) {
+    throw new Error("Invalid Firebase ID token auth time.");
+  }
+
+  const certs = await getFirebasePublicCerts();
+  const cert = certs[header.kid];
+
+  if (!cert) {
+    throw new Error("Firebase ID token signing certificate was not found.");
+  }
+
+  const tokenBody = Buffer.from(`${parts[0]}.${parts[1]}`);
+  const signature = base64UrlToBuffer(parts[2]);
+  const valid = crypto.verify("RSA-SHA256", tokenBody, cert, signature);
+
+  if (!valid) {
+    throw new Error("Invalid Firebase ID token signature.");
+  }
+
+  return {
+    ...payload,
+    uid: payload.sub,
+  };
+}
+
+function getFirebasePublicCerts() {
+  if (firebaseCertsCache.certs && firebaseCertsCache.expiresAt > Date.now() + 60000) {
+    return Promise.resolve(firebaseCertsCache.certs);
+  }
+
+  return new Promise((resolve, reject) => {
+    const certRequest = https.request(
+      {
+        hostname: firebaseCertsUrl.hostname,
+        path: `${firebaseCertsUrl.pathname}${firebaseCertsUrl.search}`,
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+        },
+      },
+      (certResponse) => {
+        let data = "";
+
+        certResponse.on("data", (chunk) => {
+          data += chunk;
+        });
+
+        certResponse.on("end", () => {
+          const certs = parseJson(data);
+
+          if (certResponse.statusCode < 200 || certResponse.statusCode >= 300 || !certs) {
+            reject(new Error("Could not fetch Firebase public certificates."));
+            return;
+          }
+
+          firebaseCertsCache = {
+            certs,
+            expiresAt: Date.now() + parseMaxAge(certResponse.headers["cache-control"]) * 1000,
+          };
+          resolve(certs);
+        });
+      },
+    );
+
+    certRequest.setTimeout(10000, () => {
+      certRequest.destroy(new Error("Timed out fetching Firebase public certificates."));
+    });
+
+    certRequest.on("error", reject);
+    certRequest.end();
+  });
+}
+
+function decodeJwtPart(value, partName) {
+  const parsed = parseJson(base64UrlToBuffer(value).toString("utf8"));
+
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error(`Invalid Firebase ID token ${partName}.`);
+  }
+
+  return parsed;
+}
+
+function base64UrlToBuffer(value) {
+  const normalized = String(value || "").replace(/-/g, "+").replace(/_/g, "/");
+  const padding = normalized.length % 4 ? "=".repeat(4 - (normalized.length % 4)) : "";
+  return Buffer.from(normalized + padding, "base64");
+}
+
+function parseMaxAge(cacheControl) {
+  const match = String(cacheControl || "").match(/max-age=(\d+)/);
+  return match ? Number(match[1]) : 3600;
 }
 
 async function handleApi(request, response, url) {
