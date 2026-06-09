@@ -604,6 +604,7 @@ async function sendWhatsAppMessage(message, reminder = null) {
 
   try {
     const headers = await getAuthHeaders();
+    console.log("[WhatsApp Client] Auth header present:", Boolean(headers["Authorization"]));
     headers["Content-Type"] = "application/json";
     const response = await fetch("/api/whatsapp/reminder", {
       method: "POST",
@@ -614,11 +615,13 @@ async function sendWhatsAppMessage(message, reminder = null) {
       }),
     });
     const result = await response.json();
+    console.log("[WhatsApp Client] Server response:", response.status, JSON.stringify(result));
     return {
       ok: Boolean(result.ok),
       error: result.error || "WhatsApp message failed.",
     };
-  } catch {
+  } catch (err) {
+    console.error("[WhatsApp Client] Fetch error:", err);
     return { ok: false, error: "Could not reach the WhatsApp server." };
   }
 }
