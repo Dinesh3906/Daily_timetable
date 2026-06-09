@@ -19,6 +19,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html,
 body {
   min-height: 100%;
@@ -351,6 +355,8 @@ svg {
   border: 1px solid var(--line);
   border-radius: 8px;
   box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
 }
 
 .timeline-header {
@@ -384,9 +390,8 @@ svg {
 .timeline {
   display: grid;
   gap: 1px;
-  max-height: calc(100vh - 250px);
-  min-height: 300px;
-  overflow: auto;
+  flex: 1 1 0%;
+  overflow-y: auto;
   background: var(--line);
 }
 
@@ -536,20 +541,24 @@ svg {
 
 .toast strong,
 .toast span {
+  grid-column: 1;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 .toast strong {
+  grid-row: 1;
   font-size: 0.95rem;
 }
 
 .toast span {
+  grid-row: 2;
   color: rgba(255, 255, 255, 0.78);
   font-size: 0.9rem;
 }
 
 .toast button {
+  grid-column: 2;
   grid-row: 1 / span 2;
   display: grid;
   place-items: center;
@@ -644,11 +653,6 @@ svg {
   background: rgba(230, 235, 240, 0.85);
   backdrop-filter: blur(12px);
   z-index: 100;
-}
-
-/* IMPORTANT: override display:flex when hidden attribute is set */
-.login-overlay[hidden] {
-  display: none !important;
 }
 
 .login-card {
@@ -918,10 +922,6 @@ svg {
   justify-content: center;
   z-index: 100;
   transition: opacity 0.15s ease;
-}
-
-.modal-overlay[hidden] {
-  display: none !important;
 }
 
 .modal-card {

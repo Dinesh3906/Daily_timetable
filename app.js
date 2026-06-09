@@ -90,24 +90,24 @@ async function initialize() {
   const profileDropdown = document.querySelector("#profileDropdown");
   const signOutBtn = document.querySelector("#signOutBtn");
   const switchAccountBtn = document.querySelector("#switchAccountBtn");
-  
+
   profileBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     profileDropdown.classList.toggle("hidden");
   });
-  
+
   document.addEventListener("click", () => {
     profileDropdown.classList.add("hidden");
   });
-  
+
   profileDropdown.addEventListener("click", (e) => {
     e.stopPropagation();
   });
-  
+
   signOutBtn.addEventListener("click", () => {
     firebase.auth().signOut();
   });
-  
+
   switchAccountBtn.addEventListener("click", () => {
     firebase.auth().signOut();
   });
@@ -156,16 +156,16 @@ async function setupAuthAndFirebase() {
   try {
     const res = await fetch("/api/firebase-config");
     const config = await res.json();
-    
+
     if (!config.apiKey || !config.projectId) {
       showConfigError("Firebase is not configured in .env on the server. Please add your credentials to the server config.");
       return;
     }
-    
+
     firebase.initializeApp(config);
     db = firebase.firestore();
     firebaseConfigured = true;
-    
+
     setupAuthListeners();
   } catch (error) {
     showConfigError("Could not load Firebase configuration from the server.");
@@ -177,7 +177,7 @@ function showConfigError(message) {
   const loginForm = document.querySelector("#loginForm");
   const googleBtn = document.querySelector("#googleSignInBtn");
   const errorDiv = document.querySelector("#loginError");
-  
+
   loginOverlay.hidden = false;
   loginForm.hidden = true;
   googleBtn.hidden = true;
@@ -195,9 +195,9 @@ function setupAuthListeners() {
   const loginSubmitBtn = document.querySelector("#loginSubmitBtn");
   const loginError = document.querySelector("#loginError");
   const googleSignInBtn = document.querySelector("#googleSignInBtn");
-  
+
   let isSignUpMode = false;
-  
+
   tabSignIn.addEventListener("click", () => {
     isSignUpMode = false;
     tabSignIn.classList.add("active");
@@ -205,7 +205,7 @@ function setupAuthListeners() {
     loginSubmitBtn.textContent = "Sign In";
     loginError.hidden = true;
   });
-  
+
   tabSignUp.addEventListener("click", () => {
     isSignUpMode = true;
     tabSignUp.classList.add("active");
@@ -213,16 +213,16 @@ function setupAuthListeners() {
     loginSubmitBtn.textContent = "Sign Up";
     loginError.hidden = true;
   });
-  
+
   loginForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     loginError.hidden = true;
     loginSubmitBtn.disabled = true;
     loginSubmitBtn.textContent = "Please wait...";
-    
+
     const email = loginEmail.value.trim();
     const password = loginPassword.value;
-    
+
     try {
       let result;
       if (isSignUpMode) {
@@ -243,7 +243,7 @@ function setupAuthListeners() {
       loginSubmitBtn.textContent = isSignUpMode ? "Sign Up" : "Sign In";
     }
   });
-  
+
   googleSignInBtn.addEventListener("click", async () => {
     loginError.hidden = true;
     googleSignInBtn.disabled = true;
@@ -282,7 +282,7 @@ function setupAuthListeners() {
       eyeIconHide.style.display = isPassword ? "" : "none";
     });
   }
-  
+
   firebase.auth().onAuthStateChanged((user) => {
     console.log("[Auth] State changed, user:", user ? user.uid : "null (not logged in)");
     if (user) {
@@ -291,7 +291,7 @@ function setupAuthListeners() {
       document.querySelector("#userDisplayName").textContent = displayName;
       document.querySelector("#userEmail").textContent = user.email || "";
       document.querySelector("#userPhoto").src = user.photoURL || "https://ui-avatars.com/api/?name=" + encodeURIComponent(displayName) + "&background=256f8f&color=fff";
-      
+
       subscribeToUserDoc(user.uid);
     } else {
       if (userDocSubscription) {
@@ -312,7 +312,7 @@ function subscribeToUserDoc(uid) {
   if (userDocSubscription) {
     userDocSubscription();
   }
-  
+
   userDocSubscription = db.collection("users").doc(uid).onSnapshot((doc) => {
     if (doc.exists) {
       const data = doc.data();
@@ -676,7 +676,7 @@ function updateRepeatFields() {
   const repeat = elements.taskRepeat.value;
   const isCustom = repeat === "custom";
   elements.customDaysWrap.hidden = !isCustom;
-  
+
   if (repeat === "week") {
     elements.taskDaysCount.value = "7";
   } else if (repeat === "one") {
@@ -852,12 +852,28 @@ async function saveTasks() {
   if (!firebaseConfigured || !firebase.auth().currentUser) return;
   const uid = firebase.auth().currentUser.uid;
   try {
-    await db.collection("users").doc(uid).set({
-      tasks: state.tasks,
-      done: state.done,
-      phoneNumber: state.whatsapp.number,
-      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-    }, { merge: true });
+    const docRef = db.collection("users").doc(uid);
+    try {
+      await docRef.update({
+        tasks: state.tasks,
+        done: state.done,
+        reminded: state.reminded,
+        phoneNumber: state.whatsapp.number,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+    } catch (updateErr) {
+      if (updateErr.code === "not-found" || String(updateErr).includes("not-found") || String(updateErr).includes("NOT_FOUND")) {
+        await docRef.set({
+          tasks: state.tasks,
+          done: state.done,
+          reminded: state.reminded,
+          phoneNumber: state.whatsapp.number,
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+      } else {
+        throw updateErr;
+      }
+    }
   } catch (err) {
     console.error("Firestore save tasks error:", err);
   }
@@ -878,14 +894,14 @@ async function saveRemindedState() {
 function openProfileModal() {
   const loginOverlay = document.querySelector("#loginOverlay");
   if (loginOverlay) loginOverlay.hidden = true;
-  
+
   elements.profileModal.hidden = false;
-  
+
   // Push state to browser history for return/back button support
   if (!window.history.state || window.history.state.modal !== "profile") {
     window.history.pushState({ modal: "profile" }, "");
   }
-  
+
   const user = firebase.auth().currentUser;
   if (user) {
     const displayName = user.displayName || (user.email ? user.email.split("@")[0] : "User");
@@ -893,7 +909,7 @@ function openProfileModal() {
     elements.modalUserEmail.textContent = user.email || "";
     elements.modalUserPhoto.src = user.photoURL || "https://ui-avatars.com/api/?name=" + encodeURIComponent(displayName) + "&background=256f8f&color=fff";
   }
-  
+
   state.calendarMonth = new Date().getMonth();
   state.calendarYear = new Date().getFullYear();
   renderCalendar();
@@ -920,55 +936,55 @@ function changeCalendarMonth(offset) {
 
 function renderCalendar() {
   elements.calendarGrid.innerHTML = "";
-  
+
   const monthNames = [
     "January", "February", "March", "April", "May", "June",
     "July", "August", "September", "October", "November", "December"
   ];
-  
+
   elements.currentMonthYear.textContent = `${monthNames[state.calendarMonth]} ${state.calendarYear}`;
-  
+
   const firstDay = new Date(state.calendarYear, state.calendarMonth, 1);
   let startDayIndex = firstDay.getDay() - 1; // 0 for Mon, 6 for Sun
   if (startDayIndex < 0) startDayIndex = 6;
-  
+
   const totalDays = new Date(state.calendarYear, state.calendarMonth + 1, 0).getDate();
-  
+
   // Fillers for the start of month
   for (let i = 0; i < startDayIndex; i++) {
     const emptyCell = document.createElement("div");
     emptyCell.className = "calendar-day empty-day";
     elements.calendarGrid.appendChild(emptyCell);
   }
-  
+
   // Render day cells
   for (let day = 1; day <= totalDays; day++) {
     const dayCell = document.createElement("div");
     dayCell.className = "calendar-day";
     dayCell.innerHTML = `<span>${day}</span>`;
-    
+
     const dateObj = new Date(state.calendarYear, state.calendarMonth, day);
     if (isSameDay(dateObj, new Date())) {
       dayCell.classList.add("today");
     }
-    
+
     const dayTasks = getTasksForDate(dateObj);
     const totalTasks = dayTasks.length;
     let completedTasks = 0;
     const dateInputStr = toDateInputValue(dateObj);
-    
+
     dayTasks.forEach((task) => {
       const instanceKey = `${task.id}:${dateInputStr}`;
       if (state.done[instanceKey]) {
         completedTasks++;
       }
     });
-    
+
     const missedTasks = totalTasks - completedTasks;
-    
+
     const dotSpan = document.createElement("span");
     dotSpan.className = "dot";
-    
+
     const isFuture = stripTime(dateObj) > stripTime(new Date());
 
     if (totalTasks === 0) {
@@ -983,7 +999,7 @@ function renderCalendar() {
     } else {
       const ratio = completedTasks / totalTasks;
       dotSpan.className = "dot";
-      
+
       if (ratio >= 0.9) {
         dotSpan.classList.add("dot-green");
       } else if (ratio >= 0.5) {
@@ -991,25 +1007,25 @@ function renderCalendar() {
       } else {
         dotSpan.classList.add("dot-red");
       }
-      
+
       dayCell.setAttribute(
         "data-tooltip",
         `${totalTasks} task${totalTasks > 1 ? "s" : ""}: ${completedTasks} completed, ${missedTasks} missed`
       );
     }
-    
+
     dayCell.appendChild(dotSpan);
-    
+
     dayCell.addEventListener("click", () => {
       state.viewDate = dateInputStr;
       elements.viewDate.value = state.viewDate;
       render();
       closeProfileModal();
     });
-    
+
     elements.calendarGrid.appendChild(dayCell);
   }
-  
+
   // Fillers for the end of month to align the grid perfectly
   const totalGridCellsUsed = startDayIndex + totalDays;
   const remainingFillerCells = (7 - (totalGridCellsUsed % 7)) % 7;

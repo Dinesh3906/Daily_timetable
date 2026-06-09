@@ -315,8 +315,7 @@ function createTextPayload(to, message) {
 }
 
 function createTemplatePayload(to, message) {
-  // hello_world template has NO body variables - sending components causes error
-  const isHelloWorld = whatsappConfig.templateName === "hello_world";
+  const templateName = whatsappConfig.templateName;
   
   const templatePayload = {
     messaging_product: "whatsapp",
@@ -324,15 +323,27 @@ function createTemplatePayload(to, message) {
     to,
     type: "template",
     template: {
-      name: whatsappConfig.templateName,
-      language: {
-        code: whatsappConfig.templateLanguage,
-      },
+      name: templateName,
+      language: { code: whatsappConfig.templateLanguage },
     },
   };
 
-  // Only add body components for templates that have variables
-  if (!isHelloWorld) {
+  if (templateName === "hello_world") {
+    // No body components - hello_world has no variables
+  } else if (templateName === "task_due_reminder") {
+    // 3 variables: task name, time, duration
+    templatePayload.template.components = [
+      {
+        type: "body",
+        parameters: [
+          { type: "text", text: message.taskTitle },
+          { type: "text", text: message.taskTime },
+          { type: "text", text: message.duration },
+        ],
+      },
+    ];
+  } else {
+    // daily_task_reminder: 4 variables: task name, time, date, duration
     templatePayload.template.components = [
       {
         type: "body",

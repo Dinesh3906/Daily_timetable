@@ -1,295 +1,333 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Task Timetable Reminders</title>
-    <link rel="stylesheet" href="styles.css" />
-  </head>
-  <body>
-    <div class="app-shell">
-      <aside class="sidebar" aria-label="Timetable controls">
-        <div class="brand">
-          <div class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" role="img">
-              <path d="M7 3v3M17 3v3M4.5 9.5h15M7.5 14h.01M12 14h.01M16.5 14h.01M7.5 18h.01M12 18h.01M5 6.5h14a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 19 20.5H5A1.5 1.5 0 0 1 3.5 19V8A1.5 1.5 0 0 1 5 6.5Z" />
-            </svg>
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Task Timetable Reminders</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Timetable controls">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" role="img">
+            <path
+              d="M7 3v3M17 3v3M4.5 9.5h15M7.5 14h.01M12 14h.01M16.5 14h.01M7.5 18h.01M12 18h.01M5 6.5h14a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 19 20.5H5A1.5 1.5 0 0 1 3.5 19V8A1.5 1.5 0 0 1 5 6.5Z" />
+          </svg>
+        </div>
+        <div>
+          <h1>Daily Routine</h1>
+          <p>Tasks, timetable, reminders</p>
+        </div>
+      </div>
+
+      <section class="panel">
+        <div class="panel-heading">
+          <h2>Add Task</h2>
+        </div>
+        <form id="taskForm" class="task-form">
+          <label>
+            <span>Task name</span>
+            <input id="taskTitle" type="text" maxlength="80" placeholder="Study, workout, meeting" required />
+          </label>
+
+          <div class="form-row">
+            <label>
+              <span>Start</span>
+              <input id="taskTime" type="time" required />
+            </label>
+            <label>
+              <span>Minutes</span>
+              <input id="taskDuration" type="number" min="5" max="480" step="5" value="60" required />
+            </label>
           </div>
-          <div>
-            <h1>Daily Routine</h1>
-            <p>Tasks, timetable, reminders</p>
+
+          <label>
+            <span>Repeat</span>
+            <select id="taskRepeat">
+              <option value="one">One day</option>
+              <option value="week">Same timetable for 1 week</option>
+              <option value="custom">Custom number of days</option>
+            </select>
+          </label>
+
+          <label id="startDateWrap">
+            <span>Start date</span>
+            <input id="taskStartDate" type="date" required />
+          </label>
+
+          <label id="customDaysWrap" hidden>
+            <span>Number of days</span>
+            <input id="taskDaysCount" type="number" min="2" max="365" step="1" value="14" />
+          </label>
+
+          <button class="primary-button" type="submit">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            Add task
+          </button>
+        </form>
+      </section>
+
+      <section class="panel compact-panel">
+        <div class="panel-heading">
+          <h2>Reminder Access</h2>
+        </div>
+        <button id="notificationButton" class="secondary-button" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M10 20a2 2 0 0 0 4 0M18 8a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+          </svg>
+          <span id="notificationButtonText">Enable notifications</span>
+        </button>
+        <p id="permissionStatus" class="hint">Browser reminders need permission.</p>
+      </section>
+
+      <section class="panel">
+        <div class="panel-heading">
+          <h2>WhatsApp</h2>
+        </div>
+        <form id="whatsappForm" class="task-form">
+          <label>
+            <span>Your WhatsApp number</span>
+            <input id="whatsappNumber" type="tel" inputmode="tel" placeholder="+91 XXXXXXXXXX" />
+          </label>
+          <button class="secondary-button" type="submit">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M7.5 19.5 4 21l1-3.8a8 8 0 1 1 3 2.7" />
+              <path
+                d="M9 9.5c.5 2 2.5 4 4.5 4.5l1.5-1.2c.4-.3.9-.2 1.2.1l1.1.9c.3.3.4.8.1 1.2-.7 1.1-1.8 1.7-3.1 1.3-3.4-.9-6.3-3.8-7.2-7.2-.4-1.3.2-2.4 1.3-3.1.4-.3.9-.2 1.2.1l.9 1.1c.3.3.4.8.1 1.2L9 9.5Z" />
+            </svg>
+            Save and send test
+          </button>
+          <p id="whatsappStatus" class="hint">Checking WhatsApp setup...</p>
+        </form>
+      </section>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow" id="todayLabel">Today</p>
+          <h2>Your timetable</h2>
+        </div>
+        <div class="toolbar" aria-label="View controls">
+          <button class="icon-button" id="prevDay" type="button" title="Previous day" aria-label="Previous day">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m15 18-6-6 6-6" />
+            </svg>
+          </button>
+          <input id="viewDate" type="date" aria-label="View date" />
+          <button class="icon-button" id="nextDay" type="button" title="Next day" aria-label="Next day">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m9 18 6-6-6-6" />
+            </svg>
+          </button>
+
+          <!-- Profile dropdown -->
+          <div class="profile-section">
+            <button id="profileBtn" class="profile-button" title="View Profile" type="button">
+              <img id="userPhoto"
+                src="https://lh3.googleusercontent.com/-XdUIqd6CVZY/AAAAAAAAAAI/AAAAAAAAAAA/4252rMcwOIw/photo.jpg"
+                alt="User Avatar" referrerpolicy="no-referrer" />
+            </button>
+            <div id="profileDropdown" class="profile-dropdown hidden">
+              <div class="user-details">
+                <strong id="userDisplayName">...</strong>
+                <span id="userEmail">...</span>
+              </div>
+              <hr />
+              <button id="viewProfileModalBtn" class="dropdown-item" type="button">Profile & Stats</button>
+              <button id="switchAccountBtn" class="dropdown-item" type="button">Switch Account</button>
+              <button id="signOutBtn" class="dropdown-item" type="button">Sign Out</button>
+            </div>
           </div>
         </div>
+      </header>
 
-        <section class="panel">
-          <div class="panel-heading">
-            <h2>Add Task</h2>
-          </div>
-          <form id="taskForm" class="task-form">
-            <label>
-              <span>Task name</span>
-              <input id="taskTitle" type="text" maxlength="80" placeholder="Study, workout, meeting" required />
-            </label>
+      <section class="status-strip" aria-live="polite">
+        <div>
+          <span class="metric" id="taskCount">0</span>
+          <span>tasks</span>
+        </div>
+        <div>
+          <span class="metric" id="nextTask">None</span>
+          <span>next</span>
+        </div>
+        <div>
+          <span class="metric" id="clock">--:--</span>
+          <span>current time</span>
+        </div>
+      </section>
 
-            <div class="form-row">
-              <label>
-                <span>Start</span>
-                <input id="taskTime" type="time" required />
-              </label>
-              <label>
-                <span>Minutes</span>
-                <input id="taskDuration" type="number" min="5" max="480" step="5" value="60" required />
-              </label>
-            </div>
-
-            <label>
-              <span>Repeat</span>
-              <select id="taskRepeat">
-                <option value="one">One day</option>
-                <option value="week">Same timetable for 1 week</option>
-                <option value="custom">Custom number of days</option>
-              </select>
-            </label>
-
-            <label id="startDateWrap">
-              <span>Start date</span>
-              <input id="taskStartDate" type="date" required />
-            </label>
-
-            <label id="customDaysWrap" hidden>
-              <span>Number of days</span>
-              <input id="taskDaysCount" type="number" min="2" max="365" step="1" value="14" />
-            </label>
-
-            <button class="primary-button" type="submit">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-              Add task
-            </button>
-          </form>
-        </section>
-
-        <section class="panel compact-panel">
-          <div class="panel-heading">
-            <h2>Reminder Access</h2>
-          </div>
-          <button id="notificationButton" class="secondary-button" type="button">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M10 20a2 2 0 0 0 4 0M18 8a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+      <section class="timeline-wrap" aria-label="Daily schedule">
+        <div class="timeline-header">
+          <h3 id="scheduleTitle">Schedule</h3>
+          <button id="clearDone" class="text-button" type="button">Reset completed</button>
+        </div>
+        <div id="timeline" class="timeline"></div>
+        <div id="emptyState" class="empty-state" hidden>
+          <div aria-hidden="true">
+            <svg viewBox="0 0 64 64">
+              <path d="M18 12h28a6 6 0 0 1 6 6v28a6 6 0 0 1-6 6H18a6 6 0 0 1-6-6V18a6 6 0 0 1 6-6Z" />
+              <path d="M22 26h20M22 36h12M22 46h16M42 10v8M22 10v8" />
             </svg>
-            <span id="notificationButtonText">Enable notifications</span>
-          </button>
-          <p id="permissionStatus" class="hint">Browser reminders need permission.</p>
-        </section>
-
-        <section class="panel">
-          <div class="panel-heading">
-            <h2>WhatsApp</h2>
           </div>
-          <form id="whatsappForm" class="task-form">
-            <label>
-              <span>Your WhatsApp number</span>
-              <input id="whatsappNumber" type="tel" inputmode="tel" placeholder="+91 XXXXXXXXXX" />
-            </label>
-            <button class="secondary-button" type="submit">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M7.5 19.5 4 21l1-3.8a8 8 0 1 1 3 2.7" />
-                <path d="M9 9.5c.5 2 2.5 4 4.5 4.5l1.5-1.2c.4-.3.9-.2 1.2.1l1.1.9c.3.3.4.8.1 1.2-.7 1.1-1.8 1.7-3.1 1.3-3.4-.9-6.3-3.8-7.2-7.2-.4-1.3.2-2.4 1.3-3.1.4-.3.9-.2 1.2.1l.9 1.1c.3.3.4.8.1 1.2L9 9.5Z" />
+          <h3>No tasks for this day</h3>
+          <p>Add a task, then choose one day, one week, or any number of days.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden>
+    <strong id="toastTitle">Reminder</strong>
+    <span id="toastText"></span>
+    <button id="toastClose" type="button" aria-label="Close reminder" onclick="document.querySelector('#toast').hidden = true">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M18 6 6 18M6 6l12 12" />
+      </svg>
+    </button>
+  </div>
+
+  <!-- Firebase Compat SDKs -->
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+
+  <!-- Login Overlay -->
+  <div id="loginOverlay" class="login-overlay" hidden>
+    <div class="login-card">
+      <div class="brand">
+        <div class="brand-mark" style="width: 42px; height: 42px;">
+          <svg viewBox="0 0 24 24" style="width: 24px; height: 24px;">
+            <path
+              d="M7 3v3M17 3v3M4.5 9.5h15M7.5 14h.01M12 14h.01M16.5 14h.01M7.5 18h.01M12 18h.01M5 6.5h14a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 19 20.5H5A1.5 1.5 0 0 1 3.5 19V8A1.5 1.5 0 0 1 5 6.5Z" />
+          </svg>
+        </div>
+        <div style="text-align: left;">
+          <h1 style="font-size: 1.15rem; margin: 0;">Daily Routine</h1>
+          <p style="font-size: 0.8rem; margin: 2px 0 0; color: var(--muted);">Timetable & Reminders</p>
+        </div>
+      </div>
+
+      <div class="login-tabs">
+        <button id="tabSignIn" class="login-tab-btn active" type="button">Sign In</button>
+        <button id="tabSignUp" class="login-tab-btn" type="button">Sign Up</button>
+      </div>
+
+      <form id="loginForm" class="login-form">
+        <label>
+          <span>Email address</span>
+          <input id="loginEmail" type="email" required placeholder="name@example.com" />
+        </label>
+        <label>
+          <span>Password</span>
+          <div class="password-wrap">
+            <input id="loginPassword" type="password" required placeholder="••••••••" minlength="6" />
+            <button type="button" id="togglePassword" class="eye-btn" title="Show/hide password"
+              aria-label="Toggle password visibility">
+              <svg id="eyeIconShow" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+                <circle cx="12" cy="12" r="3" />
               </svg>
-              Save and send test
-            </button>
-            <p id="whatsappStatus" class="hint">Checking WhatsApp setup...</p>
-          </form>
-        </section>
-      </aside>
-
-      <main class="main-content">
-        <header class="topbar">
-          <div>
-            <p class="eyebrow" id="todayLabel">Today</p>
-            <h2>Your timetable</h2>
-          </div>
-          <div class="toolbar" aria-label="View controls">
-            <button class="icon-button" id="prevDay" type="button" title="Previous day" aria-label="Previous day">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
-            </button>
-            <input id="viewDate" type="date" aria-label="View date" />
-            <button class="icon-button" id="nextDay" type="button" title="Next day" aria-label="Next day">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
-            </button>
-
-            <!-- Profile dropdown -->
-            <div class="profile-section">
-              <button id="profileBtn" class="profile-button" title="View Profile" type="button">
-                <img id="userPhoto" src="https://lh3.googleusercontent.com/-XdUIqd6CVZY/AAAAAAAAAAI/AAAAAAAAAAA/4252rMcwOIw/photo.jpg" alt="User Avatar" referrerpolicy="no-referrer" />
-              </button>
-              <div id="profileDropdown" class="profile-dropdown hidden">
-                <div class="user-details">
-                  <strong id="userDisplayName">...</strong>
-                  <span id="userEmail">...</span>
-                </div>
-                <hr />
-                <button id="viewProfileModalBtn" class="dropdown-item" type="button">Profile & Stats</button>
-                <button id="switchAccountBtn" class="dropdown-item" type="button">Switch Account</button>
-                <button id="signOutBtn" class="dropdown-item" type="button">Sign Out</button>
-              </div>
-            </div>
-          </div>
-        </header>
-
-        <section class="status-strip" aria-live="polite">
-          <div>
-            <span class="metric" id="taskCount">0</span>
-            <span>tasks</span>
-          </div>
-          <div>
-            <span class="metric" id="nextTask">None</span>
-            <span>next</span>
-          </div>
-          <div>
-            <span class="metric" id="clock">--:--</span>
-            <span>current time</span>
-          </div>
-        </section>
-
-        <section class="timeline-wrap" aria-label="Daily schedule">
-          <div class="timeline-header">
-            <h3 id="scheduleTitle">Schedule</h3>
-            <button id="clearDone" class="text-button" type="button">Reset completed</button>
-          </div>
-          <div id="timeline" class="timeline"></div>
-          <div id="emptyState" class="empty-state" hidden>
-            <div aria-hidden="true">
-              <svg viewBox="0 0 64 64">
-                <path d="M18 12h28a6 6 0 0 1 6 6v28a6 6 0 0 1-6 6H18a6 6 0 0 1-6-6V18a6 6 0 0 1 6-6Z" />
-                <path d="M22 26h20M22 36h12M22 46h16M42 10v8M22 10v8" />
+              <svg id="eyeIconHide" viewBox="0 0 24 24" aria-hidden="true" style="display:none">
+                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-10-8-10-8a18.45 18.45 0 0 1 5.06-5.94" />
+                <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19" />
+                <line x1="1" y1="1" x2="23" y2="23" />
               </svg>
-            </div>
-            <h3>No tasks for this day</h3>
-            <p>Add a task, then choose one day, one week, or any number of days.</p>
+            </button>
           </div>
-        </section>
-      </main>
-    </div>
+        </label>
+        <button id="loginSubmitBtn" class="primary-button" type="submit" style="width: 100%; margin-top: 8px;">Sign
+          In</button>
+        <div id="loginError" class="login-error" hidden></div>
+      </form>
 
-    <div id="toast" class="toast" role="status" aria-live="polite" hidden>
-      <strong id="toastTitle">Reminder</strong>
-      <span id="toastText"></span>
-      <button id="toastClose" type="button" aria-label="Close reminder">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+      <div class="login-divider">or</div>
+
+      <button id="googleSignInBtn" class="google-btn" type="button">
+        <svg viewBox="0 0 24 24" style="stroke: none; fill: currentColor;">
+          <path
+            d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+            fill="#4285F4" />
+          <path
+            d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+            fill="#34A853" />
+          <path
+            d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+            fill="#FBBC05" />
+          <path
+            d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+            fill="#EA4335" />
+        </svg>
+        Sign in with Google
       </button>
     </div>
+  </div>
 
-    <!-- Firebase Compat SDKs -->
-    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
-
-    <!-- Login Overlay -->
-    <div id="loginOverlay" class="login-overlay" hidden>
-      <div class="login-card">
-        <div class="brand">
-          <div class="brand-mark" style="width: 42px; height: 42px;">
-            <svg viewBox="0 0 24 24" style="width: 24px; height: 24px;">
-              <path d="M7 3v3M17 3v3M4.5 9.5h15M7.5 14h.01M12 14h.01M16.5 14h.01M7.5 18h.01M12 18h.01M5 6.5h14a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 19 20.5H5A1.5 1.5 0 0 1 3.5 19V8A1.5 1.5 0 0 1 5 6.5Z" />
-            </svg>
-          </div>
-          <div style="text-align: left;">
-            <h1 style="font-size: 1.15rem; margin: 0;">Daily Routine</h1>
-            <p style="font-size: 0.8rem; margin: 2px 0 0; color: var(--muted);">Timetable & Reminders</p>
+  <!-- Profile Modal -->
+  <div id="profileModal" class="modal-overlay" hidden>
+    <div class="modal-card">
+      <header class="modal-header">
+        <div class="profile-modal-user">
+          <img id="modalUserPhoto" src="" alt="User Avatar" referrerpolicy="no-referrer" />
+          <div>
+            <h2 id="modalUserDisplayName">...</h2>
+            <span id="modalUserEmail" class="hint">...</span>
           </div>
         </div>
-
-        <div class="login-tabs">
-          <button id="tabSignIn" class="login-tab-btn active" type="button">Sign In</button>
-          <button id="tabSignUp" class="login-tab-btn" type="button">Sign Up</button>
-        </div>
-
-        <form id="loginForm" class="login-form">
-          <label>
-            <span>Email address</span>
-            <input id="loginEmail" type="email" required placeholder="name@example.com" />
-          </label>
-          <label>
-            <span>Password</span>
-            <div class="password-wrap">
-              <input id="loginPassword" type="password" required placeholder="••••••••" minlength="6" />
-              <button type="button" id="togglePassword" class="eye-btn" title="Show/hide password" aria-label="Toggle password visibility">
-                <svg id="eyeIconShow" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-                <svg id="eyeIconHide" viewBox="0 0 24 24" aria-hidden="true" style="display:none"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-10-8-10-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
-              </button>
-            </div>
-          </label>
-          <button id="loginSubmitBtn" class="primary-button" type="submit" style="width: 100%; margin-top: 8px;">Sign In</button>
-          <div id="loginError" class="login-error" hidden></div>
-        </form>
-
-        <div class="login-divider">or</div>
-
-        <button id="googleSignInBtn" class="google-btn" type="button">
-          <svg viewBox="0 0 24 24" style="stroke: none; fill: currentColor;">
-            <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4" />
-            <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853" />
-            <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" fill="#FBBC05" />
-            <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" fill="#EA4335" />
+        <button id="closeProfileModal" type="button" class="close-btn" aria-label="Close Profile Modal">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12" />
           </svg>
-          Sign in with Google
         </button>
+      </header>
+
+      <div class="modal-tabs">
+        <button id="modalTabCalendar" class="modal-tab-btn active" type="button">Timetable Progress</button>
       </div>
-    </div>
 
-    <!-- Profile Modal -->
-    <div id="profileModal" class="modal-overlay" hidden>
-      <div class="modal-card">
-        <header class="modal-header">
-          <div class="profile-modal-user">
-            <img id="modalUserPhoto" src="" alt="User Avatar" referrerpolicy="no-referrer" />
-            <div>
-              <h2 id="modalUserDisplayName">...</h2>
-              <span id="modalUserEmail" class="hint">...</span>
-            </div>
+      <div class="modal-content">
+        <!-- Calendar Content -->
+        <div id="calendarTabContent">
+          <div class="calendar-nav">
+            <button id="prevMonth" class="icon-button compact" type="button" aria-label="Previous month">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m15 18-6-6 6-6" />
+              </svg>
+            </button>
+            <h3 id="currentMonthYear">...</h3>
+            <button id="nextMonth" class="icon-button compact" type="button" aria-label="Next month">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m9 18 6-6-6-6" />
+              </svg>
+            </button>
           </div>
-          <button id="closeProfileModal" type="button" class="close-btn" aria-label="Close Profile Modal">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
-          </button>
-        </header>
 
-        <div class="modal-tabs">
-          <button id="modalTabCalendar" class="modal-tab-btn active" type="button">Timetable Progress</button>
-        </div>
+          <div class="calendar-weekday-header">
+            <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+          </div>
 
-        <div class="modal-content">
-          <!-- Calendar Content -->
-          <div id="calendarTabContent">
-            <div class="calendar-nav">
-              <button id="prevMonth" class="icon-button compact" type="button" aria-label="Previous month">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
-              </button>
-              <h3 id="currentMonthYear">...</h3>
-              <button id="nextMonth" class="icon-button compact" type="button" aria-label="Next month">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
-              </button>
-            </div>
+          <div id="calendarGrid" class="calendar-grid"></div>
 
-            <div class="calendar-weekday-header">
-              <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
-            </div>
-            
-            <div id="calendarGrid" class="calendar-grid"></div>
-
-            <div class="calendar-legend">
-              <span class="legend-label">Progress Color Info:</span>
-              <span class="legend-item"><span class="dot legend-dot dot-green"></span> 100% Completed</span>
-              <span class="legend-item"><span class="dot legend-dot dot-orange"></span> >=50% Completed</span>
-              <span class="legend-item"><span class="dot legend-dot dot-red"></span> <50% Completed</span>
-              <span class="legend-item"><span class="dot legend-dot dot-empty"></span> No Tasks</span>
-            </div>
+          <div class="calendar-legend">
+            <span class="legend-label">Progress Color Info:</span>
+            <span class="legend-item"><span class="dot legend-dot dot-green"></span> 100% Completed</span>
+            <span class="legend-item"><span class="dot legend-dot dot-orange"></span> >=50% Completed</span>
+            <span class="legend-item"><span class="dot legend-dot dot-red"></span>
+              <50% Completed</span>
+                <span class="legend-item"><span class="dot legend-dot dot-empty"></span> No Tasks</span>
           </div>
         </div>
       </div>
     </div>
+  </div>
 
-    <script src="app.js"></script>
-  </body>
+  <script src="app.js"></script>
+</body>
+
 </html>
