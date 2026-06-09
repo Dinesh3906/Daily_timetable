@@ -6,9 +6,35 @@ const path = require("path");
 const host = "127.0.0.1";
 const port = Number(process.env.PORT || 4173);
 const root = __dirname;
-const dataFile = path.join(root, "routine-data.json");
 
 loadEnvFile(path.join(root, ".env"));
+
+const admin = require("firebase-admin");
+let firebaseAdminEnabled = false;
+let db = null;
+
+if (
+  process.env.FIREBASE_PROJECT_ID &&
+  process.env.FIREBASE_CLIENT_EMAIL &&
+  process.env.FIREBASE_PRIVATE_KEY
+) {
+  try {
+    admin.initializeApp({
+      credential: admin.credential.cert({
+        projectId: process.env.FIREBASE_PROJECT_ID,
+        clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
+        privateKey: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, "\n"),
+      }),
+    });
+    db = admin.firestore();
+    firebaseAdminEnabled = true;
+    console.log("Firebase Admin SDK initialized successfully.");
+  } catch (error) {
+    console.error("Firebase Admin initialization failed:", error.message);
+  }
+} else {
+  console.warn("Firebase Admin credentials not set. Background reminders will be disabled.");
+}
 
 const whatsappConfig = {
   accessToken: process.env.WHATSAPP_ACCESS_TOKEN,
@@ -17,7 +43,7 @@ const whatsappConfig = {
   templateName: process.env.WHATSAPP_TEMPLATE_NAME || "daily_task_reminder",
   templateLanguage: process.env.WHATSAPP_TEMPLATE_LANGUAGE || "en_US",
 };
-const appState = loadAppState();
+
 let reminderCheckInProgress = false;
 
 const contentTypes = {
@@ -59,31 +85,38 @@ const server = http.createServer((request, response) => {
   });
 });
 
+async function verifyAuth(request) {
+  if (!firebaseAdminEnabled) {
+    throw new Error("Firebase Admin SDK is not configured on the server.");
+  }
+
+  const authHeader = request.headers["authorization"] || "";
+  if (!authHeader.startsWith("Bearer ")) {
+    throw new Error("Missing or invalid Authorization header.");
+  }
+
+  const idToken = authHeader.split(" ")[1];
+  const decodedToken = await admin.auth().verifyIdToken(idToken);
+  return decodedToken;
+}
+
 async function handleApi(request, response, url) {
-  if (request.method === "GET" && url.pathname === "/api/whatsapp/status") {
+  if (request.method === "GET" && url.pathname === "/api/firebase-config") {
     sendJson(response, 200, {
-      configured: Boolean(whatsappConfig.accessToken && whatsappConfig.phoneNumberId),
-      apiVersion: whatsappConfig.apiVersion,
-      phoneNumberId: whatsappConfig.phoneNumberId ? maskValue(whatsappConfig.phoneNumberId) : "",
-      mode: whatsappConfig.templateName ? "template" : "text",
-      phoneNumberSaved: Boolean(appState.phoneNumber),
+      apiKey: process.env.FIREBASE_API_KEY || "",
+      authDomain: process.env.FIREBASE_AUTH_DOMAIN || "",
+      projectId: process.env.FIREBASE_PROJECT_ID || ""
     });
     return;
   }
 
-  if (request.method === "GET" && url.pathname === "/api/state") {
-    sendJson(response, 200, getPublicState());
-    return;
-  }
-
-  if (request.method === "POST" && url.pathname === "/api/state") {
-    try {
-      const body = await readJsonBody(request);
-      updateAppState(body);
-      sendJson(response, 200, { ok: true, state: getPublicState() });
-    } catch (error) {
-      sendJson(response, 500, { ok: false, error: error.message || "Could not save app state." });
-    }
+  if (request.method === "GET" && url.pathname === "/api/whatsapp/status") {
+    // Check if WhatsApp credentials are configured on the server
+    sendJson(response, 200, {
+      configured: Boolean(whatsappConfig.accessToken && whatsappConfig.phoneNumberId),
+      apiVersion: whatsappConfig.apiVersion,
+      mode: whatsappConfig.templateName ? "template" : "text",
+    });
     return;
   }
 
@@ -97,24 +130,33 @@ async function handleApi(request, response, url) {
     }
 
     try {
+      // Authenticate the client request using JWT
+      const decodedToken = await verifyAuth(request);
+      const uid = decodedToken.uid;
+
       const body = await readJsonBody(request);
       const message = String(body.message || "").trim();
       const reminder = normalizeReminder(body.reminder || {});
-
-      if (!appState.phoneNumber) {
-        sendJson(response, 400, { ok: false, error: "Save a WhatsApp number first." });
-        return;
-      }
 
       if (!message && !reminder.taskTitle) {
         sendJson(response, 400, { ok: false, error: "Message is required." });
         return;
       }
 
-      const result = await sendWhatsAppMessage(appState.phoneNumber, {
+      // Fetch user's phone number directly from Firestore
+      const userDoc = await db.collection("users").doc(uid).get();
+      if (!userDoc.exists || !userDoc.data().phoneNumber) {
+        sendJson(response, 400, { ok: false, error: "Save a WhatsApp number first." });
+        return;
+      }
+
+      const recipientPhoneNumber = userDoc.data().phoneNumber;
+
+      const result = await sendWhatsAppMessage(recipientPhoneNumber, {
         message: message.slice(0, 1000),
         reminder,
       });
+
       sendJson(response, result.ok ? 200 : result.status || 502, result);
     } catch (error) {
       sendJson(response, 500, { ok: false, error: error.message || "WhatsApp send failed." });
@@ -126,38 +168,65 @@ async function handleApi(request, response, url) {
 }
 
 async function checkScheduledReminders() {
-  if (reminderCheckInProgress || !canSendWhatsApp() || !appState.phoneNumber) {
+  if (!firebaseAdminEnabled || reminderCheckInProgress || !canSendWhatsApp()) {
     return;
   }
 
   reminderCheckInProgress = true;
   try {
     const now = new Date();
-    const todaysTasks = getTasksForDate(appState.tasks, now);
+    
+    // Fetch all user configurations from Firestore
+    const usersSnapshot = await db.collection("users").get();
 
-    for (const task of todaysTasks) {
-      const taskTime = getTaskDateTime(task, now);
-      const diffMs = now.getTime() - taskTime.getTime();
-      const instanceKey = getInstanceKey(task, now);
+    for (const userDoc of usersSnapshot.docs) {
+      const userData = userDoc.data();
+      const phoneNumber = userData.phoneNumber;
+      const tasks = userData.tasks || [];
+      const done = userData.done || {};
+      const whatsappReminded = userData.reminded || {};
 
-      if (
-        diffMs >= 0 &&
-        diffMs < 60000 &&
-        !appState.whatsappReminded[instanceKey] &&
-        !appState.done[instanceKey]
-      ) {
-        const result = await sendWhatsAppMessage(appState.phoneNumber, {
-          message: `Task reminder\n${formatTime(task.time)} - ${task.title}\nDuration: ${task.duration} min`,
-          reminder: createReminderDetails(task, now),
-        });
-        appState.whatsappReminded[instanceKey] = {
-          at: new Date().toISOString(),
-          ok: Boolean(result.ok),
-          error: result.error || "",
-        };
-        saveAppState();
+      if (!phoneNumber || !tasks.length) {
+        continue;
+      }
+
+      const todaysTasks = getTasksForDate(tasks, now);
+      let docUpdated = false;
+
+      for (const task of todaysTasks) {
+        const taskTime = getTaskDateTime(task, now);
+        const diffMs = now.getTime() - taskTime.getTime();
+        const instanceKey = getInstanceKey(task, now);
+
+        if (
+          diffMs >= 0 &&
+          diffMs < 60000 &&
+          !whatsappReminded[instanceKey] &&
+          !done[instanceKey]
+        ) {
+          const result = await sendWhatsAppMessage(phoneNumber, {
+            message: `Task reminder\n${formatTime(task.time)} - ${task.title}\nDuration: ${task.duration} min`,
+            reminder: createReminderDetails(task, now),
+          });
+
+          whatsappReminded[instanceKey] = {
+            at: new Date().toISOString(),
+            ok: Boolean(result.ok),
+            error: result.error || "",
+          };
+          docUpdated = true;
+        }
+      }
+
+      if (docUpdated) {
+        // Save back the updated reminded status to their document
+        await db.collection("users").doc(userDoc.id).set({
+          reminded: whatsappReminded
+        }, { merge: true });
       }
     }
+  } catch (error) {
+    console.error("Error checking scheduled reminders:", error);
   } finally {
     reminderCheckInProgress = false;
   }
@@ -344,89 +413,6 @@ function sendJson(response, status, body) {
   response.end(JSON.stringify(body));
 }
 
-function getPublicState() {
-  return {
-    tasks: appState.tasks,
-    done: appState.done,
-    phoneNumberSaved: Boolean(appState.phoneNumber),
-    maskedPhoneNumber: appState.phoneNumber ? maskPhoneNumber(appState.phoneNumber) : "",
-  };
-}
-
-function updateAppState(body) {
-  if (Array.isArray(body.tasks)) {
-    appState.tasks = body.tasks.filter(isValidTask);
-  }
-
-  if (body.done && typeof body.done === "object" && !Array.isArray(body.done)) {
-    appState.done = body.done;
-  }
-
-  if (typeof body.phoneNumber === "string") {
-    appState.phoneNumber = normalizePhoneNumber(body.phoneNumber);
-  }
-
-  cleanupReminderState();
-  saveAppState();
-}
-
-function isValidTask(task) {
-  return (
-    task &&
-    typeof task.id === "string" &&
-    typeof task.title === "string" &&
-    /^\d{2}:\d{2}$/.test(task.time || "") &&
-    Number.isFinite(Number(task.duration)) &&
-    typeof task.startDate === "string"
-  );
-}
-
-function cleanupReminderState() {
-  const taskIds = new Set(appState.tasks.map((task) => task.id));
-
-  Object.keys(appState.done).forEach((key) => {
-    const taskId = key.split(":")[0];
-    if (!taskIds.has(taskId)) {
-      delete appState.done[key];
-    }
-  });
-
-  Object.keys(appState.whatsappReminded).forEach((key) => {
-    const taskId = key.split(":")[0];
-    if (!taskIds.has(taskId)) {
-      delete appState.whatsappReminded[key];
-    }
-  });
-}
-
-function loadAppState() {
-  const fallback = {
-    tasks: [],
-    done: {},
-    phoneNumber: "",
-    whatsappReminded: {},
-  };
-
-  if (!fs.existsSync(dataFile)) {
-    return fallback;
-  }
-
-  const parsed = parseJson(fs.readFileSync(dataFile, "utf8")) || {};
-  return {
-    tasks: Array.isArray(parsed.tasks) ? parsed.tasks.filter(isValidTask) : [],
-    done: parsed.done && typeof parsed.done === "object" ? parsed.done : {},
-    phoneNumber: normalizePhoneNumber(parsed.phoneNumber || ""),
-    whatsappReminded:
-      parsed.whatsappReminded && typeof parsed.whatsappReminded === "object"
-        ? parsed.whatsappReminded
-        : {},
-  };
-}
-
-function saveAppState() {
-  fs.writeFileSync(dataFile, JSON.stringify(appState, null, 2));
-}
-
 function getTasksForDate(tasks, date) {
   const dateInput = toDateInputValue(date);
 
@@ -486,16 +472,6 @@ function stripTime(date) {
   const clean = new Date(date);
   clean.setHours(0, 0, 0, 0);
   return clean;
-}
-
-function maskValue(value) {
-  const text = String(value);
-  return text.length <= 4 ? "****" : `${"*".repeat(text.length - 4)}${text.slice(-4)}`;
-}
-
-function maskPhoneNumber(value) {
-  const text = String(value);
-  return text.length <= 4 ? "****" : `${"*".repeat(Math.max(0, text.length - 4))}${text.slice(-4)}`;
 }
 
 function loadEnvFile(filePath) {

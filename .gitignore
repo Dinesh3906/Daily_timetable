@@ -3,3 +3,5 @@ routine-data.json
 *.log
 server.out.log
 server.err.log
+node_modules/
+package-lock.json

@@ -1,16 +1,12 @@
-const STORAGE_KEY = "daily-routine-tasks-v1";
-const DONE_KEY = "daily-routine-done-v1";
-const REMINDED_KEY = "daily-routine-reminded-v1";
-const WHATSAPP_NUMBER_KEY = "daily-routine-whatsapp-number-v1";
-
 const state = {
-  tasks: readJson(STORAGE_KEY, []),
-  done: readJson(DONE_KEY, {}),
-  reminded: readJson(REMINDED_KEY, {}),
+  tasks: [],
+  done: {},
+  reminded: {},
   viewDate: toDateInputValue(new Date()),
   whatsapp: {
     configured: false,
-    number: localStorage.getItem(WHATSAPP_NUMBER_KEY) || "",
+    number: "",
+    mode: "text"
   },
 };
 
@@ -52,9 +48,13 @@ const icons = {
   trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /><path d="M10 11v5M14 11v5" /></svg>',
 };
 
+let db = null;
+let firebaseConfigured = false;
+let userDocSubscription = null;
+
 initialize();
 
-function initialize() {
+async function initialize() {
   const today = new Date();
   elements.taskStartDate.value = toDateInputValue(today);
   elements.viewDate.value = state.viewDate;
@@ -73,17 +73,201 @@ function initialize() {
   elements.clearDone.addEventListener("click", clearCompletedForView);
   elements.toastClose.addEventListener("click", hideToast);
 
+  // Profile and Auth elements
+  const profileBtn = document.querySelector("#profileBtn");
+  const profileDropdown = document.querySelector("#profileDropdown");
+  const signOutBtn = document.querySelector("#signOutBtn");
+  const switchAccountBtn = document.querySelector("#switchAccountBtn");
+  
+  profileBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    profileDropdown.classList.toggle("hidden");
+  });
+  
+  document.addEventListener("click", () => {
+    profileDropdown.classList.add("hidden");
+  });
+  
+  profileDropdown.addEventListener("click", (e) => {
+    e.stopPropagation();
+  });
+  
+  signOutBtn.addEventListener("click", () => {
+    firebase.auth().signOut();
+  });
+  
+  switchAccountBtn.addEventListener("click", () => {
+    firebase.auth().signOut();
+  });
+
   updateRepeatFields();
   updatePermissionStatus();
-  elements.whatsappNumber.value = state.whatsapp.number;
-  refreshWhatsAppStatus();
-  loadServerState();
   render();
-  checkReminders();
+
+  // Load Firebase Config and Auth
+  await setupAuthAndFirebase();
+
   window.setInterval(() => {
     renderClockAndNextTask();
-    checkReminders();
+    if (firebaseConfigured && firebase.auth().currentUser) {
+      checkReminders();
+    }
   }, 15000);
+}
+
+async function setupAuthAndFirebase() {
+  try {
+    const res = await fetch("/api/firebase-config");
+    const config = await res.json();
+    
+    if (!config.apiKey || !config.projectId) {
+      showConfigError("Firebase is not configured in .env on the server. Please add your credentials to the server config.");
+      return;
+    }
+    
+    firebase.initializeApp(config);
+    db = firebase.firestore();
+    firebaseConfigured = true;
+    
+    setupAuthListeners();
+  } catch (error) {
+    showConfigError("Could not load Firebase configuration from the server.");
+  }
+}
+
+function showConfigError(message) {
+  const loginOverlay = document.querySelector("#loginOverlay");
+  const loginForm = document.querySelector("#loginForm");
+  const googleBtn = document.querySelector("#googleSignInBtn");
+  const errorDiv = document.querySelector("#loginError");
+  
+  loginOverlay.hidden = false;
+  loginForm.hidden = true;
+  googleBtn.hidden = true;
+  errorDiv.textContent = message;
+  errorDiv.hidden = false;
+}
+
+function setupAuthListeners() {
+  const loginOverlay = document.querySelector("#loginOverlay");
+  const loginForm = document.querySelector("#loginForm");
+  const tabSignIn = document.querySelector("#tabSignIn");
+  const tabSignUp = document.querySelector("#tabSignUp");
+  const loginEmail = document.querySelector("#loginEmail");
+  const loginPassword = document.querySelector("#loginPassword");
+  const loginSubmitBtn = document.querySelector("#loginSubmitBtn");
+  const loginError = document.querySelector("#loginError");
+  const googleSignInBtn = document.querySelector("#googleSignInBtn");
+  
+  let isSignUpMode = false;
+  
+  tabSignIn.addEventListener("click", () => {
+    isSignUpMode = false;
+    tabSignIn.classList.add("active");
+    tabSignUp.classList.remove("active");
+    loginSubmitBtn.textContent = "Sign In";
+    loginError.hidden = true;
+  });
+  
+  tabSignUp.addEventListener("click", () => {
+    isSignUpMode = true;
+    tabSignUp.classList.add("active");
+    tabSignIn.classList.remove("active");
+    loginSubmitBtn.textContent = "Sign Up";
+    loginError.hidden = true;
+  });
+  
+  loginForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    loginError.hidden = true;
+    loginSubmitBtn.disabled = true;
+    
+    const email = loginEmail.value.trim();
+    const password = loginPassword.value;
+    
+    try {
+      if (isSignUpMode) {
+        await firebase.auth().createUserWithEmailAndPassword(email, password);
+      } else {
+        await firebase.auth().signInWithEmailAndPassword(email, password);
+      }
+      loginForm.reset();
+    } catch (err) {
+      loginError.textContent = err.message;
+      loginError.hidden = false;
+    } finally {
+      loginSubmitBtn.disabled = false;
+    }
+  });
+  
+  googleSignInBtn.addEventListener("click", async () => {
+    loginError.hidden = true;
+    const provider = new firebase.auth.GoogleAuthProvider();
+    try {
+      await firebase.auth().signInWithPopup(provider);
+    } catch (err) {
+      loginError.textContent = err.message;
+      loginError.hidden = false;
+    }
+  });
+  
+  firebase.auth().onAuthStateChanged((user) => {
+    if (user) {
+      loginOverlay.hidden = true;
+      document.querySelector("#userDisplayName").textContent = user.displayName || user.email.split("@")[0];
+      document.querySelector("#userEmail").textContent = user.email;
+      document.querySelector("#userPhoto").src = user.photoURL || "https://lh3.googleusercontent.com/-XdUIqd6CVZY/AAAAAAAAAAI/AAAAAAAAAAA/4252rMcwOIw/photo.jpg";
+      
+      subscribeToUserDoc(user.uid);
+    } else {
+      if (userDocSubscription) {
+        userDocSubscription(); // unsubscribe
+        userDocSubscription = null;
+      }
+      loginOverlay.hidden = false;
+      state.tasks = [];
+      state.done = {};
+      state.reminded = {};
+      state.whatsapp.number = "";
+      render();
+    }
+  });
+}
+
+function subscribeToUserDoc(uid) {
+  if (userDocSubscription) {
+    userDocSubscription();
+  }
+  
+  userDocSubscription = db.collection("users").doc(uid).onSnapshot((doc) => {
+    if (doc.exists) {
+      const data = doc.data();
+      state.tasks = data.tasks || [];
+      state.done = data.done || {};
+      state.reminded = data.reminded || {};
+      state.whatsapp.number = data.phoneNumber || "";
+    } else {
+      state.tasks = [];
+      state.done = {};
+      state.reminded = {};
+      state.whatsapp.number = "";
+    }
+    elements.whatsappNumber.value = state.whatsapp.number;
+    refreshWhatsAppStatus();
+    render();
+    checkReminders();
+  }, (err) => {
+    console.error("Firestore subscription error:", err);
+  });
+}
+
+async function getAuthHeaders() {
+  const user = firebase.auth().currentUser;
+  if (!user) return {};
+  const token = await user.getIdToken();
+  return {
+    "Authorization": `Bearer ${token}`
+  };
 }
 
 function addTask(event) {
@@ -264,7 +448,7 @@ function checkReminders() {
 
     if (diffMs >= 0 && diffMs < 60000 && !state.reminded[instanceKey] && !state.done[instanceKey]) {
       state.reminded[instanceKey] = new Date().toISOString();
-      saveJson(REMINDED_KEY, state.reminded);
+      saveRemindedState();
       remind(task);
     }
   });
@@ -285,7 +469,8 @@ function remind(task) {
 
 async function refreshWhatsAppStatus() {
   try {
-    const response = await fetch("/api/whatsapp/status");
+    const headers = await getAuthHeaders();
+    const response = await fetch("/api/whatsapp/status", { headers });
     const status = await response.json();
     state.whatsapp.configured = Boolean(status.configured);
     state.whatsapp.mode = status.mode || "text";
@@ -306,9 +491,8 @@ async function saveWhatsAppNumber(event) {
   }
 
   state.whatsapp.number = number;
-  localStorage.setItem(WHATSAPP_NUMBER_KEY, number);
   updateWhatsAppStatus("WhatsApp number saved. Sending a test message...");
-  await saveStateToServer();
+  await saveTasks();
 
   const result = await sendWhatsAppMessage(
     "Daily Routine test: WhatsApp reminders are connected.",
@@ -337,9 +521,11 @@ async function sendWhatsAppMessage(message, reminder = null) {
   }
 
   try {
+    const headers = await getAuthHeaders();
+    headers["Content-Type"] = "application/json";
     const response = await fetch("/api/whatsapp/reminder", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         message,
         reminder,
@@ -369,50 +555,6 @@ function updateWhatsAppStatus(message) {
   elements.whatsappStatus.textContent = state.whatsapp.number
     ? `Direct WhatsApp reminders are ready (${state.whatsapp.mode || "text"} mode).`
     : "Save your WhatsApp number with country code.";
-}
-
-async function loadServerState() {
-  try {
-    const response = await fetch("/api/state");
-    const serverState = await response.json();
-    const serverHasState =
-      Array.isArray(serverState.tasks) &&
-      (serverState.tasks.length > 0 ||
-        serverState.phoneNumberSaved ||
-        Object.keys(serverState.done || {}).length > 0);
-
-    if (serverHasState) {
-      state.tasks = serverState.tasks;
-      state.done = serverState.done || {};
-      elements.whatsappNumber.value = state.whatsapp.number;
-      saveJson(STORAGE_KEY, state.tasks);
-      saveJson(DONE_KEY, state.done);
-      render();
-      updateWhatsAppStatus();
-      return;
-    }
-
-    await saveStateToServer();
-  } catch {
-    updateWhatsAppStatus("Server state sync failed.");
-  }
-}
-
-async function saveStateToServer() {
-  try {
-    const response = await fetch("/api/state", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        tasks: state.tasks,
-        done: state.done,
-        phoneNumber: state.whatsapp.number,
-      }),
-    });
-    return response.ok;
-  } catch {
-    return false;
-  }
 }
 
 async function requestNotificationPermission() {
@@ -473,8 +615,7 @@ function clearCompletedForView() {
   getTasksForDate(viewDate).forEach((task) => {
     delete state.done[getInstanceKey(task, viewDate)];
   });
-  saveJson(DONE_KEY, state.done);
-  saveStateToServer();
+  saveTasks();
   render();
 }
 
@@ -485,8 +626,7 @@ function toggleDone(task, viewDate) {
   } else {
     state.done[instanceKey] = new Date().toISOString();
   }
-  saveJson(DONE_KEY, state.done);
-  saveStateToServer();
+  saveTasks();
   render();
 }
 
@@ -506,9 +646,6 @@ function deleteTask(taskId) {
   });
 
   saveTasks();
-  saveJson(DONE_KEY, state.done);
-  saveJson(REMINDED_KEY, state.reminded);
-  saveStateToServer();
   render();
 }
 
@@ -630,19 +767,29 @@ function hideToast() {
   elements.toast.hidden = true;
 }
 
-function saveTasks() {
-  saveJson(STORAGE_KEY, state.tasks);
-  saveStateToServer();
-}
-
-function saveJson(key, value) {
-  localStorage.setItem(key, JSON.stringify(value));
-}
-
-function readJson(key, fallback) {
+async function saveTasks() {
+  if (!firebaseConfigured || !firebase.auth().currentUser) return;
+  const uid = firebase.auth().currentUser.uid;
   try {
-    return JSON.parse(localStorage.getItem(key)) ?? fallback;
-  } catch {
-    return fallback;
+    await db.collection("users").doc(uid).set({
+      tasks: state.tasks,
+      done: state.done,
+      phoneNumber: state.whatsapp.number,
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    }, { merge: true });
+  } catch (err) {
+    console.error("Firestore save tasks error:", err);
+  }
+}
+
+async function saveRemindedState() {
+  if (!firebaseConfigured || !firebase.auth().currentUser) return;
+  const uid = firebase.auth().currentUser.uid;
+  try {
+    await db.collection("users").doc(uid).set({
+      reminded: state.reminded
+    }, { merge: true });
+  } catch (err) {
+    console.error("Firestore save reminded error:", err);
   }
 }
