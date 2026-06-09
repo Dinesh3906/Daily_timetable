@@ -121,6 +121,24 @@ async function handleApi(request, response, url) {
     return;
   }
 
+  if (request.method === "GET" && url.pathname === "/api/cron-reminders") {
+    const cronSecret = process.env.CRON_SECRET;
+    const incomingSecret = url.searchParams.get("secret") || request.headers["x-cron-secret"];
+    
+    if (cronSecret && incomingSecret !== cronSecret) {
+      sendJson(response, 401, { ok: false, error: "Unauthorized" });
+      return;
+    }
+
+    try {
+      await checkScheduledReminders();
+      sendJson(response, 200, { ok: true, message: "Reminder check completed successfully." });
+    } catch (error) {
+      sendJson(response, 500, { ok: false, error: error.message });
+    }
+    return;
+  }
+
   if (request.method === "POST" && url.pathname === "/api/whatsapp/reminder") {
     if (!whatsappConfig.accessToken || !whatsappConfig.phoneNumberId) {
       sendJson(response, 503, {
