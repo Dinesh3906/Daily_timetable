@@ -108,8 +108,7 @@ async function handleApi(request, response, url) {
     sendJson(response, 200, {
       apiKey: process.env.FIREBASE_API_KEY || "",
       authDomain: process.env.FIREBASE_AUTH_DOMAIN || "",
-      projectId: process.env.FIREBASE_PROJECT_ID || "",
-      version: "new-vercel-v2"
+      projectId: process.env.FIREBASE_PROJECT_ID || ""
     });
     return;
   }
