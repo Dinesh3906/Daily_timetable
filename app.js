@@ -125,6 +125,18 @@ async function initialize() {
     }
   });
 
+  window.addEventListener("popstate", () => {
+    if (!elements.profileModal.hidden) {
+      closeProfileModal(false);
+    }
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !elements.profileModal.hidden) {
+      closeProfileModal();
+    }
+  });
+
   updateRepeatFields();
   updatePermissionStatus();
   render();
@@ -862,6 +874,11 @@ function openProfileModal() {
   
   elements.profileModal.hidden = false;
   
+  // Push state to browser history for return/back button support
+  if (!window.history.state || window.history.state.modal !== "profile") {
+    window.history.pushState({ modal: "profile" }, "");
+  }
+  
   const user = firebase.auth().currentUser;
   if (user) {
     const displayName = user.displayName || (user.email ? user.email.split("@")[0] : "User");
@@ -875,8 +892,11 @@ function openProfileModal() {
   renderCalendar();
 }
 
-function closeProfileModal() {
+function closeProfileModal(updateHistory = true) {
   elements.profileModal.hidden = true;
+  if (updateHistory && window.history.state && window.history.state.modal === "profile") {
+    window.history.back();
+  }
 }
 
 function changeCalendarMonth(offset) {
