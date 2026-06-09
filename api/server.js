@@ -104,6 +104,21 @@ async function verifyAuth(request) {
 }
 
 async function handleApi(request, response, url) {
+  if (request.method === "GET" && url.pathname === "/api/debug") {
+    sendJson(response, 200, {
+      firebaseAdminEnabled,
+      whatsappConfigured: Boolean(whatsappConfig.accessToken && whatsappConfig.phoneNumberId),
+      hasProjectId: Boolean(process.env.FIREBASE_PROJECT_ID),
+      hasClientEmail: Boolean(process.env.FIREBASE_CLIENT_EMAIL),
+      hasPrivateKey: Boolean(process.env.FIREBASE_PRIVATE_KEY),
+      privateKeyLength: (process.env.FIREBASE_PRIVATE_KEY || "").length,
+      privateKeyStart: (process.env.FIREBASE_PRIVATE_KEY || "").substring(0, 40),
+      hasAccessToken: Boolean(process.env.WHATSAPP_ACCESS_TOKEN),
+      hasPhoneNumberId: Boolean(process.env.WHATSAPP_PHONE_NUMBER_ID),
+    });
+    return;
+  }
+
   if (request.method === "GET" && url.pathname === "/api/firebase-config") {
     sendJson(response, 200, {
       apiKey: process.env.FIREBASE_API_KEY || "",
@@ -142,8 +157,13 @@ async function handleApi(request, response, url) {
   }
 
   if (request.method === "POST" && url.pathname === "/api/whatsapp/reminder") {
-    console.log("[WhatsApp POST] Headers received:", JSON.stringify(request.headers));
+    console.log("[WhatsApp POST] firebaseAdminEnabled:", firebaseAdminEnabled);
+    console.log("[WhatsApp POST] auth header present:", Boolean(request.headers["authorization"]));
+    console.log("[WhatsApp POST] whatsapp accessToken present:", Boolean(whatsappConfig.accessToken));
+    console.log("[WhatsApp POST] whatsapp phoneNumberId present:", Boolean(whatsappConfig.phoneNumberId));
+
     if (!whatsappConfig.accessToken || !whatsappConfig.phoneNumberId) {
+      console.error("[WhatsApp POST] FAILED: WhatsApp not configured");
       sendJson(response, 503, {
         ok: false,
         error: "WhatsApp Cloud API is not configured on the server.",
@@ -152,36 +172,42 @@ async function handleApi(request, response, url) {
     }
 
     try {
-      // Authenticate the client request using JWT
+      console.log("[WhatsApp POST] Step 1: verifying auth...");
       const decodedToken = await verifyAuth(request);
       const uid = decodedToken.uid;
+      console.log("[WhatsApp POST] Step 2: auth OK, uid:", uid);
 
       const body = await readJsonBody(request);
       const message = String(body.message || "").trim();
       const reminder = normalizeReminder(body.reminder || {});
+      console.log("[WhatsApp POST] Step 3: body parsed, message length:", message.length);
 
       if (!message && !reminder.taskTitle) {
         sendJson(response, 400, { ok: false, error: "Message is required." });
         return;
       }
 
-      // Fetch user's phone number directly from Firestore
+      console.log("[WhatsApp POST] Step 4: fetching user doc...");
       const userDoc = await db.collection("users").doc(uid).get();
       if (!userDoc.exists || !userDoc.data().phoneNumber) {
+        console.error("[WhatsApp POST] FAILED: no phone number for user", uid);
         sendJson(response, 400, { ok: false, error: "Save a WhatsApp number first." });
         return;
       }
 
       const recipientPhoneNumber = userDoc.data().phoneNumber;
+      console.log("[WhatsApp POST] Step 5: sending to phone:", recipientPhoneNumber.substring(0, 4) + "...");
 
       const result = await sendWhatsAppMessage(recipientPhoneNumber, {
         message: message.slice(0, 1000),
         reminder,
       });
+      console.log("[WhatsApp POST] Step 6: send result:", JSON.stringify(result));
 
       sendJson(response, result.ok ? 200 : result.status || 502, result);
     } catch (error) {
-      console.error("[WhatsApp Reminder API Error]:", error);
+      console.error("[WhatsApp POST] FAILED at error:", error.message);
+      console.error("[WhatsApp POST] Stack:", error.stack);
       sendJson(response, 500, { ok: false, error: error.message || "WhatsApp send failed." });
     }
     return;
