@@ -646,6 +646,11 @@ svg {
   z-index: 100;
 }
 
+/* IMPORTANT: override display:flex when hidden attribute is set */
+.login-overlay[hidden] {
+  display: none !important;
+}
+
 .login-card {
   width: min(420px, calc(100vw - 32px));
   padding: 32px;
