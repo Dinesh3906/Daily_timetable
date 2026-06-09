@@ -130,6 +130,7 @@
                   <span id="userEmail">...</span>
                 </div>
                 <hr />
+                <button id="viewProfileModalBtn" class="dropdown-item" type="button">Profile & Stats</button>
                 <button id="switchAccountBtn" class="dropdown-item" type="button">Switch Account</button>
                 <button id="signOutBtn" class="dropdown-item" type="button">Sign Out</button>
               </div>
@@ -235,6 +236,57 @@
           </svg>
           Sign in with Google
         </button>
+      </div>
+    </div>
+
+    <!-- Profile Modal -->
+    <div id="profileModal" class="modal-overlay" hidden>
+      <div class="modal-card">
+        <header class="modal-header">
+          <div class="profile-modal-user">
+            <img id="modalUserPhoto" src="" alt="User Avatar" referrerpolicy="no-referrer" />
+            <div>
+              <h2 id="modalUserDisplayName">...</h2>
+              <span id="modalUserEmail" class="hint">...</span>
+            </div>
+          </div>
+          <button id="closeProfileModal" type="button" class="close-btn" aria-label="Close Profile Modal">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+          </button>
+        </header>
+
+        <div class="modal-tabs">
+          <button id="modalTabCalendar" class="modal-tab-btn active" type="button">Timetable Progress</button>
+        </div>
+
+        <div class="modal-content">
+          <!-- Calendar Content -->
+          <div id="calendarTabContent">
+            <div class="calendar-nav">
+              <button id="prevMonth" class="icon-button compact" type="button" aria-label="Previous month">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+              </button>
+              <h3 id="currentMonthYear">...</h3>
+              <button id="nextMonth" class="icon-button compact" type="button" aria-label="Next month">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+              </button>
+            </div>
+
+            <div class="calendar-weekday-header">
+              <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+            </div>
+            
+            <div id="calendarGrid" class="calendar-grid"></div>
+
+            <div class="calendar-legend">
+              <span class="legend-label">Progress Color Info:</span>
+              <span class="legend-item"><span class="dot legend-dot dot-green"></span> 100% Completed</span>
+              <span class="legend-item"><span class="dot legend-dot dot-orange"></span> >=50% Completed</span>
+              <span class="legend-item"><span class="dot legend-dot dot-red"></span> <50% Completed</span>
+              <span class="legend-item"><span class="dot legend-dot dot-empty"></span> No Tasks</span>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 

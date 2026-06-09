@@ -8,6 +8,8 @@ const state = {
     number: "",
     mode: "text"
   },
+  calendarMonth: new Date().getMonth(),
+  calendarYear: new Date().getFullYear(),
 };
 
 const elements = {
@@ -40,6 +42,16 @@ const elements = {
   toastTitle: document.querySelector("#toastTitle"),
   toastText: document.querySelector("#toastText"),
   toastClose: document.querySelector("#toastClose"),
+  viewProfileModalBtn: document.querySelector("#viewProfileModalBtn"),
+  profileModal: document.querySelector("#profileModal"),
+  closeProfileModal: document.querySelector("#closeProfileModal"),
+  modalUserPhoto: document.querySelector("#modalUserPhoto"),
+  modalUserDisplayName: document.querySelector("#modalUserDisplayName"),
+  modalUserEmail: document.querySelector("#modalUserEmail"),
+  prevMonth: document.querySelector("#prevMonth"),
+  nextMonth: document.querySelector("#nextMonth"),
+  currentMonthYear: document.querySelector("#currentMonthYear"),
+  calendarGrid: document.querySelector("#calendarGrid"),
 };
 
 const icons = {
@@ -98,6 +110,19 @@ async function initialize() {
   
   switchAccountBtn.addEventListener("click", () => {
     firebase.auth().signOut();
+  });
+
+  elements.viewProfileModalBtn.addEventListener("click", () => {
+    profileDropdown.classList.add("hidden");
+    openProfileModal();
+  });
+  elements.closeProfileModal.addEventListener("click", closeProfileModal);
+  elements.prevMonth.addEventListener("click", () => changeCalendarMonth(-1));
+  elements.nextMonth.addEventListener("click", () => changeCalendarMonth(1));
+  elements.profileModal.addEventListener("click", (e) => {
+    if (e.target === elements.profileModal) {
+      closeProfileModal();
+    }
   });
 
   updateRepeatFields();
@@ -828,5 +853,132 @@ async function saveRemindedState() {
     }, { merge: true });
   } catch (err) {
     console.error("Firestore save reminded error:", err);
+  }
+}
+
+function openProfileModal() {
+  const loginOverlay = document.querySelector("#loginOverlay");
+  if (loginOverlay) loginOverlay.hidden = true;
+  
+  elements.profileModal.hidden = false;
+  
+  const user = firebase.auth().currentUser;
+  if (user) {
+    const displayName = user.displayName || (user.email ? user.email.split("@")[0] : "User");
+    elements.modalUserDisplayName.textContent = displayName;
+    elements.modalUserEmail.textContent = user.email || "";
+    elements.modalUserPhoto.src = user.photoURL || "https://ui-avatars.com/api/?name=" + encodeURIComponent(displayName) + "&background=256f8f&color=fff";
+  }
+  
+  state.calendarMonth = new Date().getMonth();
+  state.calendarYear = new Date().getFullYear();
+  renderCalendar();
+}
+
+function closeProfileModal() {
+  elements.profileModal.hidden = true;
+}
+
+function changeCalendarMonth(offset) {
+  state.calendarMonth += offset;
+  if (state.calendarMonth < 0) {
+    state.calendarMonth = 11;
+    state.calendarYear--;
+  } else if (state.calendarMonth > 11) {
+    state.calendarMonth = 0;
+    state.calendarYear++;
+  }
+  renderCalendar();
+}
+
+function renderCalendar() {
+  elements.calendarGrid.innerHTML = "";
+  
+  const monthNames = [
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December"
+  ];
+  
+  elements.currentMonthYear.textContent = `${monthNames[state.calendarMonth]} ${state.calendarYear}`;
+  
+  const firstDay = new Date(state.calendarYear, state.calendarMonth, 1);
+  let startDayIndex = firstDay.getDay() - 1; // 0 for Mon, 6 for Sun
+  if (startDayIndex < 0) startDayIndex = 6;
+  
+  const totalDays = new Date(state.calendarYear, state.calendarMonth + 1, 0).getDate();
+  
+  // Fillers for the start of month
+  for (let i = 0; i < startDayIndex; i++) {
+    const emptyCell = document.createElement("div");
+    emptyCell.className = "calendar-day empty-day";
+    elements.calendarGrid.appendChild(emptyCell);
+  }
+  
+  // Render day cells
+  for (let day = 1; day <= totalDays; day++) {
+    const dayCell = document.createElement("div");
+    dayCell.className = "calendar-day";
+    dayCell.innerHTML = `<span>${day}</span>`;
+    
+    const dateObj = new Date(state.calendarYear, state.calendarMonth, day);
+    if (isSameDay(dateObj, new Date())) {
+      dayCell.classList.add("today");
+    }
+    
+    const dayTasks = getTasksForDate(dateObj);
+    const totalTasks = dayTasks.length;
+    let completedTasks = 0;
+    const dateInputStr = toDateInputValue(dateObj);
+    
+    dayTasks.forEach((task) => {
+      const instanceKey = `${task.id}:${dateInputStr}`;
+      if (state.done[instanceKey]) {
+        completedTasks++;
+      }
+    });
+    
+    const missedTasks = totalTasks - completedTasks;
+    
+    const dotSpan = document.createElement("span");
+    dotSpan.className = "dot";
+    
+    if (totalTasks === 0) {
+      dotSpan.classList.add("dot-empty");
+      dayCell.setAttribute("data-tooltip", "No tasks scheduled");
+    } else {
+      const ratio = completedTasks / totalTasks;
+      if (ratio === 1) {
+        dotSpan.classList.add("dot-green");
+      } else if (ratio >= 0.5) {
+        dotSpan.classList.add("dot-orange");
+      } else {
+        dotSpan.classList.add("dot-red");
+      }
+      
+      dayCell.setAttribute(
+        "data-tooltip",
+        `${totalTasks} task${totalTasks > 1 ? "s" : ""}: ${completedTasks} completed, ${missedTasks} missed`
+      );
+    }
+    
+    dayCell.appendChild(dotSpan);
+    
+    dayCell.addEventListener("click", () => {
+      state.viewDate = dateInputStr;
+      elements.viewDate.value = state.viewDate;
+      render();
+      closeProfileModal();
+    });
+    
+    elements.calendarGrid.appendChild(dayCell);
+  }
+  
+  // Fillers for the end of month to align the grid perfectly
+  const totalGridCellsUsed = startDayIndex + totalDays;
+  const remainingFillerCells = (7 - (totalGridCellsUsed % 7)) % 7;
+  for (let i = 0; i < remainingFillerCells; i++) {
+    const emptyCell = document.createElement("div");
+    emptyCell.className = "calendar-day empty-day";
+    elements.calendarGrid.appendChild(emptyCell);
   }
 }
