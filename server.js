@@ -227,7 +227,7 @@ function createTextPayload(to, message) {
 }
 
 function createTemplatePayload(to, message) {
-  const payload = {
+  return {
     messaging_product: "whatsapp",
     recipient_type: "individual",
     to,
@@ -237,36 +237,31 @@ function createTemplatePayload(to, message) {
       language: {
         code: whatsappConfig.templateLanguage,
       },
+      components: [
+        {
+          type: "body",
+          parameters: [
+            {
+              type: "text",
+              text: message.taskTitle,
+            },
+            {
+              type: "text",
+              text: message.taskTime,
+            },
+            {
+              type: "text",
+              text: message.taskDate,
+            },
+            {
+              type: "text",
+              text: message.duration,
+            },
+          ],
+        },
+      ],
     },
   };
-
-  if (whatsappConfig.templateName !== "hello_world") {
-    payload.template.components = [
-      {
-        type: "body",
-        parameters: [
-          {
-            type: "text",
-            text: message.taskTitle,
-          },
-          {
-            type: "text",
-            text: message.taskTime,
-          },
-          {
-            type: "text",
-            text: message.taskDate,
-          },
-          {
-            type: "text",
-            text: message.duration,
-          },
-        ],
-      },
-    ];
-  }
-
-  return payload;
 }
 
 function createReminderDetails(task, date) {
