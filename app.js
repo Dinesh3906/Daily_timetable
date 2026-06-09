@@ -377,7 +377,7 @@ function addTask(event) {
   saveTasks();
   elements.taskForm.reset();
   elements.taskStartDate.value = startDate;
-  elements.taskDuration.value = "30";
+  elements.taskDuration.value = "60";
   elements.taskDaysCount.value = "14";
   elements.taskTime.value = time;
   updateRepeatFields();
@@ -673,8 +673,15 @@ function updatePermissionStatus(message) {
 }
 
 function updateRepeatFields() {
-  const isCustom = elements.taskRepeat.value === "custom";
+  const repeat = elements.taskRepeat.value;
+  const isCustom = repeat === "custom";
   elements.customDaysWrap.hidden = !isCustom;
+  
+  if (repeat === "week") {
+    elements.taskDaysCount.value = "7";
+  } else if (repeat === "one") {
+    elements.taskDaysCount.value = "1";
+  }
 }
 
 function moveViewDate(days) {
