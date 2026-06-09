@@ -142,6 +142,7 @@ async function handleApi(request, response, url) {
   }
 
   if (request.method === "POST" && url.pathname === "/api/whatsapp/reminder") {
+    console.log("[WhatsApp POST] Headers received:", JSON.stringify(request.headers));
     if (!whatsappConfig.accessToken || !whatsappConfig.phoneNumberId) {
       sendJson(response, 503, {
         ok: false,
