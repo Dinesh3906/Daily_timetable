@@ -11,7 +11,13 @@ loadEnvFile(path.join(root, ".env"));
 
 const admin = require("firebase-admin");
 const { getFirestore } = require("firebase-admin/firestore");
-const { getAuth } = require("firebase-admin/auth");
+let firebaseAdminAuth = {};
+
+try {
+  firebaseAdminAuth = require("firebase-admin/auth");
+} catch (error) {
+  console.warn("Firebase Admin auth module is not available:", error.message);
+}
 let firebaseAdminEnabled = false;
 let db = null;
 
@@ -100,8 +106,29 @@ async function verifyAuth(request) {
   }
 
   const idToken = authHeader.split(" ")[1];
-  const decodedToken = await getAuth().verifyIdToken(idToken);
+  const auth = getFirebaseAuth();
+  const decodedToken = await auth.verifyIdToken(idToken);
   return decodedToken;
+}
+
+function getFirebaseAuth() {
+  if (typeof firebaseAdminAuth.getAuth === "function") {
+    return firebaseAdminAuth.getAuth();
+  }
+
+  if (firebaseAdminAuth.default && typeof firebaseAdminAuth.default.getAuth === "function") {
+    return firebaseAdminAuth.default.getAuth();
+  }
+
+  if (typeof admin.auth === "function") {
+    return admin.auth();
+  }
+
+  if (admin.default && typeof admin.default.auth === "function") {
+    return admin.default.auth();
+  }
+
+  throw new Error("Firebase Admin Auth is not available in this server runtime.");
 }
 
 async function handleApi(request, response, url) {
