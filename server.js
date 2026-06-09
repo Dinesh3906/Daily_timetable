@@ -20,11 +20,13 @@ if (
   process.env.FIREBASE_PRIVATE_KEY
 ) {
   try {
+    const rawKey = process.env.FIREBASE_PRIVATE_KEY || "";
+    const privateKey = rawKey.replace(/^["']|["']$/g, "").replace(/\\n/g, "\n");
     admin.initializeApp({
       credential: admin.cert({
         projectId: process.env.FIREBASE_PROJECT_ID,
         clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
-        privateKey: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, "\n"),
+        privateKey: privateKey,
       }),
     });
     db = getFirestore();
@@ -198,52 +200,70 @@ async function checkScheduledReminders() {
     // Fetch all user configurations from Firestore
     const usersSnapshot = await db.collection("users").get();
 
-    for (const userDoc of usersSnapshot.docs) {
-      const userData = userDoc.data();
-      const phoneNumber = userData.phoneNumber;
-      const tasks = userData.tasks || [];
-      const done = userData.done || {};
-      const whatsappReminded = userData.reminded || {};
+    const promises = usersSnapshot.docs.map(async (userDoc) => {
+      try {
+        const userData = userDoc.data();
+        const phoneNumber = userData.phoneNumber;
+        const tasks = userData.tasks || [];
+        const done = userData.done || {};
+        const whatsappReminded = userData.reminded || {};
 
-      if (!phoneNumber || !tasks.length) {
-        continue;
-      }
-
-      const todaysTasks = getTasksForDate(tasks, now);
-      let docUpdated = false;
-
-      for (const task of todaysTasks) {
-        const taskTime = getTaskDateTime(task, now);
-        const diffMs = now.getTime() - taskTime.getTime();
-        const instanceKey = getInstanceKey(task, now);
-
-        if (
-          diffMs >= 0 &&
-          diffMs < 60000 &&
-          !whatsappReminded[instanceKey] &&
-          !done[instanceKey]
-        ) {
-          const result = await sendWhatsAppMessage(phoneNumber, {
-            message: `Task reminder\n${formatTime(task.time)} - ${task.title}\nDuration: ${task.duration} min`,
-            reminder: createReminderDetails(task, now),
-          });
-
-          whatsappReminded[instanceKey] = {
-            at: new Date().toISOString(),
-            ok: Boolean(result.ok),
-            error: result.error || "",
-          };
-          docUpdated = true;
+        if (!phoneNumber || !tasks.length) {
+          return;
         }
-      }
 
-      if (docUpdated) {
-        // Save back the updated reminded status to their document
-        await db.collection("users").doc(userDoc.id).set({
-          reminded: whatsappReminded
-        }, { merge: true });
+        const todaysTasks = getTasksForDate(tasks, now);
+        let docUpdated = false;
+
+        const taskPromises = todaysTasks.map(async (task) => {
+          const taskTime = getTaskDateTime(task, now);
+          const diffMs = now.getTime() - taskTime.getTime();
+          const instanceKey = getInstanceKey(task, now);
+
+          if (
+            diffMs >= 0 &&
+            diffMs < 60000 &&
+            !whatsappReminded[instanceKey] &&
+            !done[instanceKey]
+          ) {
+            try {
+              const result = await sendWhatsAppMessage(phoneNumber, {
+                message: `Task reminder\n${formatTime(task.time)} - ${task.title}\nDuration: ${task.duration} min`,
+                reminder: createReminderDetails(task, now),
+              });
+
+              whatsappReminded[instanceKey] = {
+                at: new Date().toISOString(),
+                ok: Boolean(result.ok),
+                error: result.error || "",
+              };
+              docUpdated = true;
+            } catch (msgErr) {
+              console.error(`Failed to send WhatsApp message to ${phoneNumber} for task ${task.id}:`, msgErr.message);
+              whatsappReminded[instanceKey] = {
+                at: new Date().toISOString(),
+                ok: false,
+                error: msgErr.message || "Network request failed",
+              };
+              docUpdated = true;
+            }
+          }
+        });
+
+        await Promise.all(taskPromises);
+
+        if (docUpdated) {
+          // Save back the updated reminded status to their document
+          await db.collection("users").doc(userDoc.id).set({
+            reminded: whatsappReminded
+          }, { merge: true });
+        }
+      } catch (userErr) {
+        console.error(`Error processing reminders for user ${userDoc.id}:`, userErr.message);
       }
-    }
+    });
+
+    await Promise.all(promises);
   } catch (error) {
     console.error("Error checking scheduled reminders:", error);
   } finally {
