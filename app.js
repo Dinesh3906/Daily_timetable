@@ -1,0 +1,495 @@
+const STORAGE_KEY = "daily-routine-tasks-v1";
+const DONE_KEY = "daily-routine-done-v1";
+const REMINDED_KEY = "daily-routine-reminded-v1";
+
+const state = {
+  tasks: readJson(STORAGE_KEY, []),
+  done: readJson(DONE_KEY, {}),
+  reminded: readJson(REMINDED_KEY, {}),
+  viewDate: toDateInputValue(new Date()),
+};
+
+const elements = {
+  taskForm: document.querySelector("#taskForm"),
+  taskTitle: document.querySelector("#taskTitle"),
+  taskTime: document.querySelector("#taskTime"),
+  taskDuration: document.querySelector("#taskDuration"),
+  taskRepeat: document.querySelector("#taskRepeat"),
+  taskStartDate: document.querySelector("#taskStartDate"),
+  taskDaysCount: document.querySelector("#taskDaysCount"),
+  customDaysWrap: document.querySelector("#customDaysWrap"),
+  notificationButton: document.querySelector("#notificationButton"),
+  notificationButtonText: document.querySelector("#notificationButtonText"),
+  permissionStatus: document.querySelector("#permissionStatus"),
+  todayLabel: document.querySelector("#todayLabel"),
+  viewDate: document.querySelector("#viewDate"),
+  prevDay: document.querySelector("#prevDay"),
+  nextDay: document.querySelector("#nextDay"),
+  taskCount: document.querySelector("#taskCount"),
+  nextTask: document.querySelector("#nextTask"),
+  clock: document.querySelector("#clock"),
+  scheduleTitle: document.querySelector("#scheduleTitle"),
+  clearDone: document.querySelector("#clearDone"),
+  timeline: document.querySelector("#timeline"),
+  emptyState: document.querySelector("#emptyState"),
+  toast: document.querySelector("#toast"),
+  toastTitle: document.querySelector("#toastTitle"),
+  toastText: document.querySelector("#toastText"),
+  toastClose: document.querySelector("#toastClose"),
+};
+
+const icons = {
+  check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m20 6-11 11-5-5" /></svg>',
+  undo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5" /><path d="M4 9h11a5 5 0 0 1 0 10h-1" /></svg>',
+  trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /><path d="M10 11v5M14 11v5" /></svg>',
+};
+
+initialize();
+
+function initialize() {
+  const today = new Date();
+  elements.taskStartDate.value = toDateInputValue(today);
+  elements.viewDate.value = state.viewDate;
+  elements.taskTime.value = roundToNextQuarter(today);
+
+  elements.taskForm.addEventListener("submit", addTask);
+  elements.taskRepeat.addEventListener("change", updateRepeatFields);
+  elements.notificationButton.addEventListener("click", requestNotificationPermission);
+  elements.viewDate.addEventListener("change", () => {
+    state.viewDate = elements.viewDate.value || toDateInputValue(new Date());
+    render();
+  });
+  elements.prevDay.addEventListener("click", () => moveViewDate(-1));
+  elements.nextDay.addEventListener("click", () => moveViewDate(1));
+  elements.clearDone.addEventListener("click", clearCompletedForView);
+  elements.toastClose.addEventListener("click", hideToast);
+
+  updateRepeatFields();
+  updatePermissionStatus();
+  render();
+  checkReminders();
+  window.setInterval(() => {
+    renderClockAndNextTask();
+    checkReminders();
+  }, 15000);
+}
+
+function addTask(event) {
+  event.preventDefault();
+
+  const title = elements.taskTitle.value.trim();
+  const time = elements.taskTime.value;
+  const duration = Number(elements.taskDuration.value);
+  const repeat = elements.taskRepeat.value;
+  const startDate = elements.taskStartDate.value;
+  const daysCount = repeat === "custom" ? Number(elements.taskDaysCount.value) : getDefaultDaysCount(repeat);
+
+  if (!title || !time || !duration || !startDate || !daysCount) {
+    return;
+  }
+
+  if (repeat === "custom" && (daysCount < 2 || daysCount > 365)) {
+    showToast("Check days", "Custom timetables can repeat for 2 to 365 days.");
+    return;
+  }
+
+  state.tasks.push({
+    id: crypto.randomUUID(),
+    title,
+    time,
+    duration,
+    repeat,
+    startDate,
+    daysCount,
+    createdAt: new Date().toISOString(),
+  });
+
+  saveTasks();
+  elements.taskForm.reset();
+  elements.taskStartDate.value = startDate;
+  elements.taskDuration.value = "30";
+  elements.taskDaysCount.value = "14";
+  elements.taskTime.value = time;
+  updateRepeatFields();
+  render();
+}
+
+function render() {
+  const viewDate = parseDateInput(state.viewDate);
+  const tasks = getTasksForDate(viewDate);
+  const formattedDate = new Intl.DateTimeFormat(undefined, {
+    weekday: "long",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(viewDate);
+
+  elements.viewDate.value = state.viewDate;
+  elements.todayLabel.textContent = isSameDay(viewDate, new Date()) ? "Today" : formattedDate;
+  elements.scheduleTitle.textContent = formattedDate;
+  elements.taskCount.textContent = String(tasks.length);
+
+  renderTimeline(tasks, viewDate);
+  renderClockAndNextTask();
+}
+
+function renderTimeline(tasks, viewDate) {
+  elements.timeline.innerHTML = "";
+  const sorted = [...tasks].sort((a, b) => a.time.localeCompare(b.time));
+  elements.emptyState.hidden = sorted.length > 0;
+  elements.timeline.hidden = sorted.length === 0;
+
+  if (sorted.length === 0) {
+    return;
+  }
+
+  const groups = new Map();
+  sorted.forEach((task) => {
+    if (!groups.has(task.time)) {
+      groups.set(task.time, []);
+    }
+    groups.get(task.time).push(task);
+  });
+
+  groups.forEach((groupTasks, time) => {
+    const block = document.createElement("div");
+    block.className = "time-block";
+
+    const stamp = document.createElement("div");
+    stamp.className = "time-stamp";
+    stamp.textContent = formatTime(time);
+
+    const list = document.createElement("div");
+    list.className = "task-list";
+
+    groupTasks.forEach((task) => list.appendChild(createTaskCard(task, viewDate)));
+    block.append(stamp, list);
+    elements.timeline.appendChild(block);
+  });
+}
+
+function createTaskCard(task, viewDate) {
+  const instanceKey = getInstanceKey(task, viewDate);
+  const done = Boolean(state.done[instanceKey]);
+  const overdue = isTaskOverdue(task, viewDate);
+
+  const card = document.createElement("article");
+  card.className = `task-card${done ? " done" : ""}${overdue ? " overdue" : ""}`;
+
+  const info = document.createElement("div");
+  info.className = "task-info";
+
+  const title = document.createElement("div");
+  title.className = "task-title";
+  const titleText = document.createElement("span");
+  titleText.textContent = task.title;
+  title.appendChild(titleText);
+
+  const meta = document.createElement("div");
+  meta.className = "task-meta";
+  meta.append(
+    createMeta(`${formatTime(task.time)} - ${formatTime(addMinutesToTime(task.time, task.duration))}`),
+    createMeta(`${task.duration} min`),
+    createMeta(getRepeatLabel(task)),
+  );
+
+  info.append(title, meta);
+
+  const actions = document.createElement("div");
+  actions.className = "task-actions";
+
+  const doneButton = document.createElement("button");
+  doneButton.type = "button";
+  doneButton.title = done ? "Mark not completed" : "Mark completed";
+  doneButton.setAttribute("aria-label", doneButton.title);
+  doneButton.innerHTML = done ? icons.undo : icons.check;
+  doneButton.addEventListener("click", () => toggleDone(task, viewDate));
+
+  const deleteButton = document.createElement("button");
+  deleteButton.type = "button";
+  deleteButton.className = "delete";
+  deleteButton.title = "Delete task";
+  deleteButton.setAttribute("aria-label", "Delete task");
+  deleteButton.innerHTML = icons.trash;
+  deleteButton.addEventListener("click", () => deleteTask(task.id));
+
+  actions.append(doneButton, deleteButton);
+  card.append(info, actions);
+  return card;
+}
+
+function createMeta(text) {
+  const span = document.createElement("span");
+  span.textContent = text;
+  return span;
+}
+
+function renderClockAndNextTask() {
+  const now = new Date();
+  elements.clock.textContent = new Intl.DateTimeFormat(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(now);
+
+  const todayTasks = getTasksForDate(now)
+    .filter((task) => !state.done[getInstanceKey(task, now)])
+    .filter((task) => getTaskDateTime(task, now) >= now)
+    .sort((a, b) => a.time.localeCompare(b.time));
+
+  elements.nextTask.textContent = todayTasks.length
+    ? `${todayTasks[0].title} at ${formatTime(todayTasks[0].time)}`
+    : "None";
+}
+
+function checkReminders() {
+  const now = new Date();
+  const todayTasks = getTasksForDate(now);
+
+  todayTasks.forEach((task) => {
+    const taskTime = getTaskDateTime(task, now);
+    const diffMs = now.getTime() - taskTime.getTime();
+    const instanceKey = getInstanceKey(task, now);
+
+    if (diffMs >= 0 && diffMs < 60000 && !state.reminded[instanceKey] && !state.done[instanceKey]) {
+      state.reminded[instanceKey] = new Date().toISOString();
+      saveJson(REMINDED_KEY, state.reminded);
+      remind(task);
+    }
+  });
+}
+
+function remind(task) {
+  const body = `${formatTime(task.time)} - ${task.title}`;
+  showToast("Task reminder", body);
+
+  if ("Notification" in window && Notification.permission === "granted") {
+    new Notification("Task reminder", {
+      body,
+      tag: task.id,
+      requireInteraction: false,
+    });
+  }
+}
+
+async function requestNotificationPermission() {
+  if (!("Notification" in window)) {
+    updatePermissionStatus("This browser does not support notifications.");
+    return;
+  }
+
+  const result = await Notification.requestPermission();
+  updatePermissionStatus();
+
+  if (result === "granted") {
+    showToast("Notifications enabled", "Keep this page open to receive task reminders.");
+  }
+}
+
+function updatePermissionStatus(message) {
+  if (message) {
+    elements.permissionStatus.textContent = message;
+    return;
+  }
+
+  if (!("Notification" in window)) {
+    elements.permissionStatus.textContent = "Notifications are not supported here.";
+    elements.notificationButton.disabled = true;
+    return;
+  }
+
+  if (Notification.permission === "granted") {
+    elements.permissionStatus.textContent = "Notifications are enabled. Keep this page open.";
+    elements.notificationButtonText.textContent = "Notifications enabled";
+    elements.notificationButton.disabled = true;
+    return;
+  }
+
+  if (Notification.permission === "denied") {
+    elements.permissionStatus.textContent = "Notifications are blocked in browser settings.";
+    return;
+  }
+
+  elements.permissionStatus.textContent = "Browser reminders need permission.";
+}
+
+function updateRepeatFields() {
+  const isCustom = elements.taskRepeat.value === "custom";
+  elements.customDaysWrap.hidden = !isCustom;
+}
+
+function moveViewDate(days) {
+  const date = parseDateInput(state.viewDate);
+  date.setDate(date.getDate() + days);
+  state.viewDate = toDateInputValue(date);
+  render();
+}
+
+function clearCompletedForView() {
+  const viewDate = parseDateInput(state.viewDate);
+  getTasksForDate(viewDate).forEach((task) => {
+    delete state.done[getInstanceKey(task, viewDate)];
+  });
+  saveJson(DONE_KEY, state.done);
+  render();
+}
+
+function toggleDone(task, viewDate) {
+  const instanceKey = getInstanceKey(task, viewDate);
+  if (state.done[instanceKey]) {
+    delete state.done[instanceKey];
+  } else {
+    state.done[instanceKey] = new Date().toISOString();
+  }
+  saveJson(DONE_KEY, state.done);
+  render();
+}
+
+function deleteTask(taskId) {
+  state.tasks = state.tasks.filter((task) => task.id !== taskId);
+
+  Object.keys(state.done).forEach((key) => {
+    if (key.startsWith(`${taskId}:`)) {
+      delete state.done[key];
+    }
+  });
+
+  Object.keys(state.reminded).forEach((key) => {
+    if (key.startsWith(`${taskId}:`)) {
+      delete state.reminded[key];
+    }
+  });
+
+  saveTasks();
+  saveJson(DONE_KEY, state.done);
+  saveJson(REMINDED_KEY, state.reminded);
+  render();
+}
+
+function getTasksForDate(date) {
+  const dateInput = toDateInputValue(date);
+
+  return state.tasks.filter((task) => {
+    if (task.repeat === "one") {
+      return task.startDate === dateInput;
+    }
+
+    if (task.repeat === "week") {
+      return isWithinTaskDateRange(task, date, 7);
+    }
+
+    return isWithinTaskDateRange(task, date, task.daysCount || 1);
+  });
+}
+
+function getRepeatLabel(task) {
+  if (task.repeat === "one") {
+    return "One day";
+  }
+
+  if (task.repeat === "week") {
+    return "1 week";
+  }
+
+  return `${task.daysCount || 1} days`;
+}
+
+function getDefaultDaysCount(repeat) {
+  return repeat === "week" ? 7 : 1;
+}
+
+function isWithinTaskDateRange(task, date, daysCount) {
+  const start = parseDateInput(task.startDate);
+  const end = new Date(start);
+  end.setDate(end.getDate() + daysCount - 1);
+  return stripTime(date) >= stripTime(start) && stripTime(date) <= stripTime(end);
+}
+
+function isTaskOverdue(task, viewDate) {
+  return isSameDay(viewDate, new Date()) && getTaskDateTime(task, viewDate) < new Date();
+}
+
+function getTaskDateTime(task, date) {
+  const result = new Date(date);
+  const [hours, minutes] = task.time.split(":").map(Number);
+  result.setHours(hours, minutes, 0, 0);
+  return result;
+}
+
+function getInstanceKey(task, date) {
+  return `${task.id}:${toDateInputValue(date)}`;
+}
+
+function addMinutesToTime(time, minutesToAdd) {
+  const [hours, minutes] = time.split(":").map(Number);
+  const date = new Date();
+  date.setHours(hours, minutes + minutesToAdd, 0, 0);
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
+
+function formatTime(time) {
+  const [hours, minutes] = time.split(":").map(Number);
+  const date = new Date();
+  date.setHours(hours, minutes, 0, 0);
+  return new Intl.DateTimeFormat(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(date);
+}
+
+function roundToNextQuarter(date) {
+  const next = new Date(date);
+  next.setMinutes(Math.ceil(next.getMinutes() / 15) * 15, 0, 0);
+  if (next.getHours() === 24) {
+    next.setHours(23, 45, 0, 0);
+  }
+  return `${String(next.getHours()).padStart(2, "0")}:${String(next.getMinutes()).padStart(2, "0")}`;
+}
+
+function toDateInputValue(date) {
+  const local = new Date(date);
+  local.setMinutes(local.getMinutes() - local.getTimezoneOffset());
+  return local.toISOString().slice(0, 10);
+}
+
+function parseDateInput(value) {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
+
+function stripTime(date) {
+  const clean = new Date(date);
+  clean.setHours(0, 0, 0, 0);
+  return clean;
+}
+
+function isSameDay(first, second) {
+  return toDateInputValue(first) === toDateInputValue(second);
+}
+
+function showToast(title, text) {
+  elements.toastTitle.textContent = title;
+  elements.toastText.textContent = text;
+  elements.toast.hidden = false;
+  window.clearTimeout(showToast.timeout);
+  showToast.timeout = window.setTimeout(hideToast, 7000);
+}
+
+function hideToast() {
+  elements.toast.hidden = true;
+}
+
+function saveTasks() {
+  saveJson(STORAGE_KEY, state.tasks);
+}
+
+function saveJson(key, value) {
+  localStorage.setItem(key, JSON.stringify(value));
+}
+
+function readJson(key, fallback) {
+  try {
+    return JSON.parse(localStorage.getItem(key)) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
