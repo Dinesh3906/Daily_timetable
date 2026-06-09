@@ -255,7 +255,15 @@ function setupAuthListeners() {
         loginOverlay.hidden = true;
       }
     } catch (err) {
-      if (err.code !== "auth/popup-closed-by-user" && err.code !== "auth/cancelled-popup-request") {
+      if (err.code === "auth/popup-blocked" || err.code === "auth/popup-closed-by-user") {
+        console.warn("Google Sign-In popup blocked or closed. Falling back to redirect...");
+        try {
+          await firebase.auth().signInWithRedirect(provider);
+        } catch (redirectErr) {
+          loginError.textContent = redirectErr.message;
+          loginError.hidden = false;
+        }
+      } else if (err.code !== "auth/cancelled-popup-request") {
         loginError.textContent = err.message;
         loginError.hidden = false;
       }
