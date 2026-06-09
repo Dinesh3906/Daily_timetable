@@ -61,7 +61,7 @@
 
           <label id="customDaysWrap" hidden>
             <span>Number of days</span>
-            <input id="taskDaysCount" type="number" min="2" max="365" step="1" value="14" />
+            <input id="taskDaysCount" type="number" min="1" max="365" step="1" value="14" />
           </label>
 
           <button class="primary-button" type="submit">
@@ -186,7 +186,8 @@
   <div id="toast" class="toast" role="status" aria-live="polite" hidden>
     <strong id="toastTitle">Reminder</strong>
     <span id="toastText"></span>
-    <button id="toastClose" type="button" aria-label="Close reminder" onclick="document.querySelector('#toast').hidden = true">
+    <button id="toastClose" type="button" aria-label="Close reminder"
+      onclick="document.querySelector('#toast').hidden = true">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M18 6 6 18M6 6l12 12" />
       </svg>

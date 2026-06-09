@@ -180,6 +180,7 @@ async function handleApi(request, response, url) {
 
       sendJson(response, result.ok ? 200 : result.status || 502, result);
     } catch (error) {
+      console.error("[WhatsApp Reminder API Error]:", error);
       sendJson(response, 500, { ok: false, error: error.message || "WhatsApp send failed." });
     }
     return;
