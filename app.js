@@ -140,6 +140,7 @@ async function initialize() {
   updateRepeatFields();
   updatePermissionStatus();
   render();
+  window.addEventListener("resize", renderProgressGraph);
 
   // Load Firebase Config and Auth
   await setupAuthAndFirebase();
@@ -409,6 +410,7 @@ function render() {
 
   renderTimeline(tasks, viewDate);
   renderClockAndNextTask();
+  renderProgressGraph();
 }
 
 function renderTimeline(tasks, viewDate) {
@@ -1045,4 +1047,143 @@ function renderCalendar() {
     emptyCell.className = "calendar-day empty-day";
     elements.calendarGrid.appendChild(emptyCell);
   }
+}
+
+function renderProgressGraph() {
+  const container = document.querySelector("#graphContainer");
+  if (!container) return;
+
+  const viewDate = parseDateInput(state.viewDate);
+  const data = [];
+  
+  // Calculate completed tasks for each of the last 30 days ending on viewDate
+  for (let i = 29; i >= 0; i--) {
+    const d = new Date(viewDate);
+    d.setDate(d.getDate() - i);
+    const dateInputStr = toDateInputValue(d);
+    const dayTasks = getTasksForDate(d);
+    
+    let completed = 0;
+    dayTasks.forEach((task) => {
+      const instanceKey = `${task.id}:${dateInputStr}`;
+      if (state.done[instanceKey]) {
+        completed++;
+      }
+    });
+
+    data.push({
+      dateStr: dateInputStr,
+      displayDate: d.toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+      completed: completed,
+      total: dayTasks.length
+    });
+  }
+
+  // Find max completed tasks to scale the Y axis
+  const maxCompleted = Math.max(...data.map(d => d.completed), 1);
+  // Ensure the Y axis has at least a range of 0-3 (or max completed)
+  const yMax = Math.max(maxCompleted, 3);
+
+  // SVG dimensions
+  const containerWidth = container.clientWidth || 600;
+  const containerHeight = container.clientHeight || 200;
+  
+  const padding = { top: 20, right: 20, bottom: 30, left: 30 };
+  const graphWidth = containerWidth - padding.left - padding.right;
+  const graphHeight = containerHeight - padding.top - padding.bottom;
+
+  // Generate SVG content
+  let svgContent = `<svg class="graph-svg" width="100%" height="100%">`;
+  
+  // Add gradient definition
+  svgContent += `
+    <defs>
+      <linearGradient id="graphGradient" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.4"></stop>
+        <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.0"></stop>
+      </linearGradient>
+    </defs>
+  `;
+
+  // Draw Y-axis gridlines & labels (e.g. 4 horizontal lines)
+  const gridLinesCount = 3;
+  for (let i = 0; i <= gridLinesCount; i++) {
+    const val = Math.round((yMax / gridLinesCount) * i);
+    const y = padding.top + graphHeight - (val / yMax) * graphHeight;
+    // Grid line
+    svgContent += `<line class="graph-grid-line" x1="${padding.left}" y1="${y}" x2="${containerWidth - padding.right}" y2="${y}"></line>`;
+    // Label
+    svgContent += `<text class="graph-label y-axis" x="${padding.left - 8}" y="${y + 4}">${val}</text>`;
+  }
+
+  // Draw X-axis line
+  svgContent += `<line class="graph-axis-line" x1="${padding.left}" y1="${padding.top + graphHeight}" x2="${containerWidth - padding.right}" y2="${padding.top + graphHeight}"></line>`;
+
+  // Draw X-axis labels (we show every 5th label to avoid crowding in 30 days)
+  const points = [];
+  data.forEach((d, index) => {
+    const x = padding.left + (index / 29) * graphWidth;
+    const y = padding.top + graphHeight - (d.completed / yMax) * graphHeight;
+    points.push({ x, y, data: d });
+
+    // Show label for first, last, and every 5th point
+    if (index === 0 || index === 29 || index % 5 === 0) {
+      const labelY = padding.top + graphHeight + 16;
+      svgContent += `<text class="graph-label" x="${x}" y="${labelY}">${d.displayDate}</text>`;
+      // Tick line
+      svgContent += `<line class="graph-axis-line" x1="${x}" y1="${padding.top + graphHeight}" x2="${x}" y2="${padding.top + graphHeight + 4}"></line>`;
+    }
+  });
+
+  // Generate path coordinates
+  const pathD = points.map((p, idx) => `${idx === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ");
+  const areaD = `${pathD} L ${points[points.length - 1].x} ${padding.top + graphHeight} L ${points[0].x} ${padding.top + graphHeight} Z`;
+
+  // Draw Area
+  svgContent += `<path class="graph-area" d="${areaD}"></path>`;
+  // Draw Line
+  svgContent += `<path class="graph-line" d="${pathD}"></path>`;
+
+  // Draw interactive points/circles
+  points.forEach((p, idx) => {
+    svgContent += `<circle class="graph-point" cx="${p.x}" cy="${p.y}" r="4" 
+      data-idx="${idx}"
+      data-completed="${p.data.completed}"
+      data-total="${p.data.total}"
+      data-date="${p.data.displayDate}"></circle>`;
+  });
+
+  svgContent += `</svg>`;
+  
+  // Add tooltip div if not present
+  let tooltip = container.querySelector(".graph-tooltip");
+  if (!tooltip) {
+    tooltip = document.createElement("div");
+    tooltip.className = "graph-tooltip";
+  }
+
+  container.innerHTML = svgContent;
+  container.appendChild(tooltip);
+
+  // Hook up hover events for points
+  const pointElements = container.querySelectorAll(".graph-point");
+  pointElements.forEach((el) => {
+    el.addEventListener("mouseenter", (e) => {
+      const date = el.getAttribute("data-date");
+      const completed = el.getAttribute("data-completed");
+      const total = el.getAttribute("data-total");
+      
+      tooltip.innerHTML = `<strong>${date}</strong><br/>${completed} of ${total} tasks completed`;
+      tooltip.classList.add("visible");
+      
+      const rect = el.getBoundingClientRect();
+      const containerRect = container.getBoundingClientRect();
+      tooltip.style.left = `${rect.left - containerRect.left + (rect.width / 2)}px`;
+      tooltip.style.top = `${rect.top - containerRect.top}px`;
+    });
+
+    el.addEventListener("mouseleave", () => {
+      tooltip.classList.remove("visible");
+    });
+  });
 }
