@@ -547,7 +547,7 @@ function checkReminders() {
     const diffMs = now.getTime() - taskTime.getTime();
     const instanceKey = getInstanceKey(task, now);
 
-    if (diffMs >= 0 && diffMs < 60000 && !state.reminded[instanceKey] && !state.done[instanceKey]) {
+    if (diffMs >= 0 && diffMs < 900000 && !state.reminded[instanceKey] && !state.done[instanceKey]) {
       state.reminded[instanceKey] = new Date().toISOString();
       saveRemindedState();
       remind(task);
