@@ -1167,7 +1167,11 @@ function renderProgressGraph() {
     // Show labels dynamically to prevent crowding
     if (index % showLabelsInterval === 0 || index === filteredData.length - 1) {
       const labelY = padding.top + graphHeight + 16;
-      svgContent += `<text class="graph-label" x="${x}" y="${labelY}">${d.displayDate}</text>`;
+      // Use smart text-anchor to prevent first/last labels from being clipped
+      let anchor = "middle";
+      if (index === 0) anchor = "start";
+      else if (index === filteredData.length - 1) anchor = "end";
+      svgContent += `<text class="graph-label" x="${x}" y="${labelY}" text-anchor="${anchor}">${d.displayDate}</text>`;
       // Tick line
       svgContent += `<line class="graph-axis-line" x1="${x}" y1="${padding.top + graphHeight}" x2="${x}" y2="${padding.top + graphHeight + 4}"></line>`;
     }
