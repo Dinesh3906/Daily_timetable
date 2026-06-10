@@ -910,6 +910,7 @@ async function saveTasks() {
         done: state.done,
         reminded: state.reminded,
         phoneNumber: state.whatsapp.number,
+        timezoneOffset: new Date().getTimezoneOffset(),
         updatedAt: firebase.firestore.FieldValue.serverTimestamp()
       });
     } catch (updateErr) {
@@ -919,6 +920,7 @@ async function saveTasks() {
           done: state.done,
           reminded: state.reminded,
           phoneNumber: state.whatsapp.number,
+          timezoneOffset: new Date().getTimezoneOffset(),
           updatedAt: firebase.firestore.FieldValue.serverTimestamp()
         });
       } else {

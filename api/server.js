@@ -422,13 +422,20 @@ async function checkScheduledReminders() {
           return;
         }
 
-        const todaysTasks = getTasksForDate(tasks, now);
+        const timezoneOffset = userData.timezoneOffset !== undefined ? userData.timezoneOffset : -330;
+        const userNow = new Date(now.getTime() - (timezoneOffset * 60 * 1000));
+
+        const todaysTasks = getTasksForDate(tasks, userNow);
         let docUpdated = false;
 
         const taskPromises = todaysTasks.map(async (task) => {
-          const taskTime = getTaskDateTime(task, now);
-          const diffMs = now.getTime() - taskTime.getTime();
-          const instanceKey = getInstanceKey(task, now);
+          const taskTime = new Date(userNow);
+          const [hours, minutes] = task.time.split(":").map(Number);
+          taskTime.setUTCHours(hours, minutes, 0, 0);
+
+          const diffMs = userNow.getTime() - taskTime.getTime();
+          const dateInputStr = userNow.toISOString().slice(0, 10);
+          const instanceKey = `${task.id}:${dateInputStr}`;
 
           if (
             diffMs >= 0 &&
@@ -439,7 +446,7 @@ async function checkScheduledReminders() {
             try {
               const result = await sendWhatsAppMessage(phoneNumber, {
                 message: `Task reminder\n${formatTime(task.time)} - ${task.title}\nDuration: ${task.duration} min`,
-                reminder: createReminderDetails(task, now),
+                reminder: createReminderDetails(task, userNow),
               });
 
               whatsappReminded[instanceKey] = {
