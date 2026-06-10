@@ -5,12 +5,13 @@ const path = require("path");
 const root = path.join(__dirname, "..");
 loadEnvFile(path.join(root, ".env"));
 
+const rawTemplateName = process.env.WHATSAPP_TEMPLATE_NAME || "daily_task_reminder";
 const config = {
   accessToken: process.env.WHATSAPP_ACCESS_TOKEN,
   phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID,
   businessAccountId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
   apiVersion: process.env.WHATSAPP_API_VERSION || "v23.0",
-  templateName: process.env.WHATSAPP_TEMPLATE_NAME || "daily_task_reminder",
+  templateName: rawTemplateName === "daily_task_reminder_v5" ? "daily_task_reminder" : rawTemplateName,
   templateLanguage: process.env.WHATSAPP_TEMPLATE_LANGUAGE || "en_US",
 };
 
