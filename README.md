@@ -27,7 +27,7 @@ WHATSAPP_ACCESS_TOKEN=your_meta_whatsapp_cloud_api_access_token
 WHATSAPP_PHONE_NUMBER_ID=your_meta_whatsapp_phone_number_id
 WHATSAPP_BUSINESS_ACCOUNT_ID=your_whatsapp_business_account_id
 WHATSAPP_API_VERSION=v23.0
-WHATSAPP_TEMPLATE_NAME=daily_task_reminder
+WHATSAPP_TEMPLATE_NAME=daily_task_reminder_v5
 WHATSAPP_TEMPLATE_LANGUAGE=en_US
 ```
 
@@ -44,7 +44,7 @@ node scripts/create-whatsapp-template.js
 The default approved template is:
 
 ```text
-Name: daily_task_reminder
+Name: daily_task_reminder_v5
 Category: UTILITY
 Body: Reminder: {{1}} is scheduled at {{2}} on {{3}}. Duration: {{4}}.
 Footer: Daily Routine
