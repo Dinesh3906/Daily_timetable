@@ -182,8 +182,12 @@
       </section>
 
       <section class="panel graph-panel" aria-label="Progress graph">
-        <div class="panel-heading">
-          <h2>Weekly Progress</h2>
+        <div class="panel-heading graph-header">
+          <h2>Progress graph</h2>
+          <div class="toggle-group">
+            <button id="graphToggleWeek" class="toggle-btn active" type="button">Weekly</button>
+            <button id="graphToggleMonth" class="toggle-btn" type="button">Monthly</button>
+          </div>
         </div>
         <div class="graph-container" id="graphContainer"></div>
       </section>

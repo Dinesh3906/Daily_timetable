@@ -10,6 +10,7 @@ const state = {
   },
   calendarMonth: new Date().getMonth(),
   calendarYear: new Date().getFullYear(),
+  graphMode: "weekly",
 };
 
 const elements = {
@@ -52,6 +53,8 @@ const elements = {
   nextMonth: document.querySelector("#nextMonth"),
   currentMonthYear: document.querySelector("#currentMonthYear"),
   calendarGrid: document.querySelector("#calendarGrid"),
+  graphToggleWeek: document.querySelector("#graphToggleWeek"),
+  graphToggleMonth: document.querySelector("#graphToggleMonth"),
 };
 
 const icons = {
@@ -135,6 +138,20 @@ async function initialize() {
     if (e.key === "Escape" && !elements.profileModal.hidden) {
       closeProfileModal();
     }
+  });
+
+  elements.graphToggleWeek.addEventListener("click", () => {
+    state.graphMode = "weekly";
+    elements.graphToggleWeek.classList.add("active");
+    elements.graphToggleMonth.classList.remove("active");
+    renderProgressGraph();
+  });
+
+  elements.graphToggleMonth.addEventListener("click", () => {
+    state.graphMode = "monthly";
+    elements.graphToggleMonth.classList.add("active");
+    elements.graphToggleWeek.classList.remove("active");
+    renderProgressGraph();
   });
 
   updateRepeatFields();
@@ -1055,14 +1072,15 @@ function renderProgressGraph() {
 
   const viewDate = parseDateInput(state.viewDate);
   const data = [];
-  
-  // Calculate completed tasks for each of the last 30 days ending on viewDate
-  for (let i = 29; i >= 0; i--) {
+  const dayRange = state.graphMode === "monthly" ? 30 : 7;
+
+  // Calculate completed tasks for each day in the range ending on viewDate
+  for (let i = dayRange - 1; i >= 0; i--) {
     const d = new Date(viewDate);
     d.setDate(d.getDate() - i);
     const dateInputStr = toDateInputValue(d);
     const dayTasks = getTasksForDate(d);
-    
+
     let completed = 0;
     dayTasks.forEach((task) => {
       const instanceKey = `${task.id}:${dateInputStr}`;
