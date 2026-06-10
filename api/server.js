@@ -287,6 +287,8 @@ async function handleApi(request, response, url) {
     sendJson(response, 200, {
       firebaseAdminEnabled,
       whatsappConfigured: Boolean(whatsappConfig.accessToken && whatsappConfig.phoneNumberId),
+      whatsappTemplateName: whatsappConfig.templateName,
+      whatsappTemplateLanguage: whatsappConfig.templateLanguage,
       hasProjectId: Boolean(process.env.FIREBASE_PROJECT_ID),
       hasClientEmail: Boolean(process.env.FIREBASE_CLIENT_EMAIL),
       hasPrivateKey: Boolean(process.env.FIREBASE_PRIVATE_KEY),
