@@ -1259,15 +1259,16 @@ svg {
 }
 
 .graph-label {
-  fill: var(--muted);
-  font-size: 10px;
-  font-weight: 600;
+  fill: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
   text-anchor: middle;
+  opacity: 0.75;
 }
 
 .graph-label.y-axis {
   text-anchor: end;
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .graph-point {

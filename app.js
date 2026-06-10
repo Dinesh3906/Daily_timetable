@@ -1120,7 +1120,7 @@ function renderProgressGraph() {
   const containerWidth = container.clientWidth || 600;
   const containerHeight = container.clientHeight || 200;
   
-  const padding = { top: 20, right: 20, bottom: 30, left: 30 };
+  const padding = { top: 20, right: 50, bottom: 36, left: 36 };
   const graphWidth = containerWidth - padding.left - padding.right;
   const graphHeight = containerHeight - padding.top - padding.bottom;
 
