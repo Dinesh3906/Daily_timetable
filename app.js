@@ -566,6 +566,27 @@ function remind(task) {
       requireInteraction: false,
     });
   }
+
+  // Automatically trigger WhatsApp reminder if configured
+  if (state.whatsapp.configured && state.whatsapp.number) {
+    sendWhatsAppMessage(
+      `Task reminder: ${task.title} at ${formatTime(task.time)} (Duration: ${task.duration} min)`,
+      {
+        taskTitle: task.title,
+        taskTime: formatTime(task.time),
+        taskDate: new Intl.DateTimeFormat(undefined, {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+        }).format(new Date()),
+        duration: `${task.duration} min`,
+      }
+    ).then((result) => {
+      console.log("[WhatsApp Reminders] Automatic reminder sent:", result);
+    }).catch((err) => {
+      console.error("[WhatsApp Reminders] Failed to send automatic reminder:", err);
+    });
+  }
 }
 
 async function refreshWhatsAppStatus() {

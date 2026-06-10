@@ -432,7 +432,7 @@ async function checkScheduledReminders() {
 
           if (
             diffMs >= 0 &&
-            diffMs < 60000 &&
+            diffMs < 900000 && // 15-minute window
             !whatsappReminded[instanceKey] &&
             !done[instanceKey]
           ) {
