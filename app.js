@@ -1079,8 +1079,22 @@ function renderProgressGraph() {
     });
   }
 
+  // Filter out days that don't have any tasks scheduled
+  const filteredData = data.filter(d => d.total > 0);
+
+  // If no days have tasks, render a helpful empty state
+  if (filteredData.length === 0) {
+    container.innerHTML = `
+      <div class="empty-state" style="min-height: 180px;">
+        <h3>No progress data yet</h3>
+        <p>Your graph will plot here automatically as you complete days that have scheduled tasks.</p>
+      </div>
+    `;
+    return;
+  }
+
   // Find max completed tasks to scale the Y axis
-  const maxCompleted = Math.max(...data.map(d => d.completed), 1);
+  const maxCompleted = Math.max(...filteredData.map(d => d.completed), 1);
   // Ensure the Y axis has at least a range of 0-3 (or max completed)
   const yMax = Math.max(maxCompleted, 3);
 
@@ -1119,15 +1133,21 @@ function renderProgressGraph() {
   // Draw X-axis line
   svgContent += `<line class="graph-axis-line" x1="${padding.left}" y1="${padding.top + graphHeight}" x2="${containerWidth - padding.right}" y2="${padding.top + graphHeight}"></line>`;
 
-  // Draw X-axis labels (we show every 5th label to avoid crowding in 30 days)
+  // Draw X-axis labels
   const points = [];
-  data.forEach((d, index) => {
-    const x = padding.left + (index / 29) * graphWidth;
+  const showLabelsInterval = Math.max(1, Math.ceil(filteredData.length / 8));
+
+  filteredData.forEach((d, index) => {
+    // If only one day with tasks, center it. Otherwise space out.
+    const x = filteredData.length === 1
+      ? padding.left + graphWidth / 2
+      : padding.left + (index / (filteredData.length - 1)) * graphWidth;
+    
     const y = padding.top + graphHeight - (d.completed / yMax) * graphHeight;
     points.push({ x, y, data: d });
 
-    // Show label for first, last, and every 5th point
-    if (index === 0 || index === 29 || index % 5 === 0) {
+    // Show labels dynamically to prevent crowding
+    if (index % showLabelsInterval === 0 || index === filteredData.length - 1) {
       const labelY = padding.top + graphHeight + 16;
       svgContent += `<text class="graph-label" x="${x}" y="${labelY}">${d.displayDate}</text>`;
       // Tick line
@@ -1135,14 +1155,16 @@ function renderProgressGraph() {
     }
   });
 
-  // Generate path coordinates
-  const pathD = points.map((p, idx) => `${idx === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ");
-  const areaD = `${pathD} L ${points[points.length - 1].x} ${padding.top + graphHeight} L ${points[0].x} ${padding.top + graphHeight} Z`;
+  // Generate paths if we have 2 or more points
+  if (points.length > 1) {
+    const pathD = points.map((p, idx) => `${idx === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ");
+    const areaD = `${pathD} L ${points[points.length - 1].x} ${padding.top + graphHeight} L ${points[0].x} ${padding.top + graphHeight} Z`;
 
-  // Draw Area
-  svgContent += `<path class="graph-area" d="${areaD}"></path>`;
-  // Draw Line
-  svgContent += `<path class="graph-line" d="${pathD}"></path>`;
+    // Draw Area
+    svgContent += `<path class="graph-area" d="${areaD}"></path>`;
+    // Draw Line
+    svgContent += `<path class="graph-line" d="${pathD}"></path>`;
+  }
 
   // Draw interactive points/circles
   points.forEach((p, idx) => {
