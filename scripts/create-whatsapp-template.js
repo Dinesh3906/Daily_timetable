@@ -10,7 +10,7 @@ const config = {
   phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID,
   businessAccountId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
   apiVersion: process.env.WHATSAPP_API_VERSION || "v23.0",
-  templateName: process.env.WHATSAPP_TEMPLATE_NAME || "daily_task_reminder_v5",
+  templateName: process.env.WHATSAPP_TEMPLATE_NAME || "daily_task_reminder",
   templateLanguage: process.env.WHATSAPP_TEMPLATE_LANGUAGE || "en_US",
 };
 

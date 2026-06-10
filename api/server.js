@@ -51,7 +51,7 @@ const whatsappConfig = {
   accessToken: process.env.WHATSAPP_ACCESS_TOKEN,
   phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID,
   apiVersion: process.env.WHATSAPP_API_VERSION || "v23.0",
-  templateName: process.env.WHATSAPP_TEMPLATE_NAME || "daily_task_reminder_v5",
+  templateName: process.env.WHATSAPP_TEMPLATE_NAME || "daily_task_reminder",
   templateLanguage: process.env.WHATSAPP_TEMPLATE_LANGUAGE || "en_US",
 };
 
@@ -570,7 +570,7 @@ function createTemplatePayload(to, message) {
       },
     ];
   } else {
-    // daily_task_reminder_v5: 4 variables: task name, time, date, duration
+    // daily_task_reminder: 4 variables: task name, time, date, duration
     templatePayload.template.components = [
       {
         type: "body",
