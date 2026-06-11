@@ -70,7 +70,7 @@ async function main() {
     return;
   }
 
-  const error = result.body?.error?.message || JSON.stringify(result.body);
+  const error = JSON.stringify(result.body, null, 2);
   throw new Error(`Template submission failed (${result.status}): ${error}`);
 }
 
