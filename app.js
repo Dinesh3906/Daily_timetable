@@ -66,6 +66,7 @@ const icons = {
 let db = null;
 let firebaseConfigured = false;
 let userDocSubscription = null;
+let currentUnmaskedNumber = "";
 
 initialize();
 
@@ -79,6 +80,18 @@ async function initialize() {
   elements.taskRepeat.addEventListener("change", updateRepeatFields);
   elements.notificationButton.addEventListener("click", requestNotificationPermission);
   elements.whatsappForm.addEventListener("submit", saveWhatsAppNumber);
+  elements.whatsappNumber.addEventListener("focus", () => {
+    elements.whatsappNumber.value = currentUnmaskedNumber;
+  });
+  elements.whatsappNumber.addEventListener("input", () => {
+    const val = elements.whatsappNumber.value;
+    if (!val.includes("*")) {
+      currentUnmaskedNumber = val;
+    }
+  });
+  elements.whatsappNumber.addEventListener("blur", () => {
+    elements.whatsappNumber.value = maskPhoneNumber(currentUnmaskedNumber);
+  });
   elements.viewDate.addEventListener("change", () => {
     state.viewDate = elements.viewDate.value || toDateInputValue(new Date());
     render();
@@ -329,6 +342,8 @@ function setupAuthListeners() {
       state.done = {};
       state.reminded = {};
       state.whatsapp.number = "";
+      currentUnmaskedNumber = "";
+      elements.whatsappNumber.value = "";
       render();
     }
   });
@@ -352,7 +367,12 @@ function subscribeToUserDoc(uid) {
       state.reminded = {};
       state.whatsapp.number = "";
     }
-    elements.whatsappNumber.value = state.whatsapp.number;
+    currentUnmaskedNumber = state.whatsapp.number;
+    if (document.activeElement !== elements.whatsappNumber) {
+      elements.whatsappNumber.value = maskPhoneNumber(state.whatsapp.number);
+    } else {
+      elements.whatsappNumber.value = state.whatsapp.number;
+    }
     refreshWhatsAppStatus();
     render();
     checkReminders();
@@ -605,7 +625,7 @@ async function refreshWhatsAppStatus() {
 
 async function saveWhatsAppNumber(event) {
   event.preventDefault();
-  const number = normalizePhoneNumber(elements.whatsappNumber.value);
+  const number = normalizePhoneNumber(currentUnmaskedNumber);
 
   if (!number) {
     updateWhatsAppStatus("Enter your number with country code, for example +91 XXXXXXXXXX.");
@@ -613,6 +633,10 @@ async function saveWhatsAppNumber(event) {
   }
 
   state.whatsapp.number = number;
+  currentUnmaskedNumber = number;
+  elements.whatsappNumber.blur();
+  elements.whatsappNumber.value = maskPhoneNumber(number);
+
   updateWhatsAppStatus("WhatsApp number saved. Sending a test message...");
   await saveTasks();
 
@@ -880,6 +904,13 @@ function stripTime(date) {
 
 function isSameDay(first, second) {
   return toDateInputValue(first) === toDateInputValue(second);
+}
+
+function maskPhoneNumber(number) {
+  if (!number) return "";
+  const cleanNumber = number.trim();
+  if (cleanNumber.length <= 2) return cleanNumber;
+  return "*".repeat(cleanNumber.length - 2) + cleanNumber.slice(-2);
 }
 
 function normalizePhoneNumber(value) {
